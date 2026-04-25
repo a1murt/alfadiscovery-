@@ -18,6 +18,9 @@ dependencies = [
     "boto3>=1.35.0",
     "modal>=0.66.0",
     "python-multipart>=0.0.20",
+    "reportlab>=4.2.0",
+    "rdkit>=2024.9.1",
+    "pillow>=11.0.0",
     "chem",
     "clients",
 ]

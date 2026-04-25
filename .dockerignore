@@ -1,0 +1,37 @@
+# Generic
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+*.log
+
+# Python
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+**/.venv
+**/venv
+**/build
+**/dist
+**/*.egg-info
+
+# Node
+**/node_modules
+**/.next
+**/.vercel
+**/.pnpm-store
+
+# Editor / OS
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+
+# Project-specific cruft
+.claude
+.claude-flow
+CC-Session-Logs
+Target
+"dict[str"

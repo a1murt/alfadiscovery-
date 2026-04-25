@@ -104,6 +104,142 @@ def _fmt(v: float | None) -> str:
     return "" if v is None else f"{v}"
 
 
+def render_pdf_report(
+    *,
+    target_label: str,
+    structure_id: str | None,
+    rows: Iterable[ResultRow],
+    top_n: int = 10,
+) -> bytes:
+    """Render a PDF report with target metadata + top-N compounds and 2D images.
+
+    Uses ReportLab so we don't take the heavy WeasyPrint/Cairo dependency on
+    the API container. RDKit's ``Draw.MolToImage`` is used for 2D structure
+    rendering; the PNG bytes are embedded inline. We render the first
+    ``top_n`` rows in the order returned by ``fetch_results``.
+    """
+    import io as _io
+
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import LETTER
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.lib.units import inch
+    from reportlab.platypus import (
+        Image,
+        Paragraph,
+        SimpleDocTemplate,
+        Spacer,
+        Table,
+        TableStyle,
+    )
+
+    rows_list = list(rows)[:top_n]
+
+    buf = _io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=LETTER,
+        leftMargin=0.6 * inch,
+        rightMargin=0.6 * inch,
+        topMargin=0.6 * inch,
+        bottomMargin=0.6 * inch,
+        title=f"dockbench report — {target_label}",
+    )
+    styles = getSampleStyleSheet()
+    story: list = [
+        Paragraph(f"<b>dockbench virtual screen</b>", styles["Title"]),
+        Paragraph(f"Target: {target_label}", styles["Heading2"]),
+    ]
+    if structure_id:
+        story.append(Paragraph(f"Structure: <font face='Courier'>{structure_id}</font>", styles["Normal"]))
+    story.append(Spacer(1, 0.2 * inch))
+
+    table_data: list[list] = [[
+        "Rank",
+        "ChEMBL ID",
+        "2D",
+        "MW",
+        "QED",
+        "GNINA pKd",
+        "IC50 (nM)",
+    ]]
+    for i, row in enumerate(rows_list, start=1):
+        img_flowable = _render_smiles_png(row.compound.canonical_smiles)
+        table_data.append(
+            [
+                str(i),
+                row.compound.chembl_id,
+                img_flowable,
+                _fmt(row.compound.mw),
+                _fmt(row.compound.qed),
+                _fmt(row.top_pose.gnina_cnn_affinity),
+                _fmt(row.compound.known_ic50_nm),
+            ]
+        )
+
+    table = Table(
+        table_data,
+        colWidths=[
+            0.5 * inch,
+            1.1 * inch,
+            1.4 * inch,
+            0.7 * inch,
+            0.7 * inch,
+            0.9 * inch,
+            0.9 * inch,
+        ],
+        repeatRows=1,
+    )
+    table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f5f5f5")),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("FONTSIZE", (0, 0), (-1, -1), 8),
+                ("FONTNAME", (1, 1), (1, -1), "Courier"),
+                ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#cccccc")),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#fafafa")]),
+            ]
+        )
+    )
+    story.append(table)
+
+    doc.build(story)
+    return buf.getvalue()
+
+
+def _render_smiles_png(smiles: str, size: int = 120):
+    """Render a SMILES string to a small PNG flowable for the PDF.
+
+    Returns a ReportLab ``Image`` flowable on success or a placeholder
+    ``Paragraph`` if RDKit can't parse the SMILES.
+    """
+    import io as _io
+
+    try:
+        from rdkit import Chem
+        from rdkit.Chem import Draw  # noqa: F401 — provides MolToImage
+    except ImportError:
+        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.platypus import Paragraph
+
+        return Paragraph(smiles[:30] + "…", getSampleStyleSheet()["Normal"])
+
+    from reportlab.platypus import Image, Paragraph
+    from reportlab.lib.styles import getSampleStyleSheet
+
+    mol = Chem.MolFromSmiles(smiles)
+    if mol is None:
+        return Paragraph(smiles[:30] + "…", getSampleStyleSheet()["Normal"])
+    img = Draw.MolToImage(mol, size=(size, size))
+    bio = _io.BytesIO()
+    img.save(bio, format="PNG")
+    bio.seek(0)
+    return Image(bio, width=1.2 * 72, height=1.2 * 72)
+
+
 def render_pdb(receptor_pdb: str, rows: Iterable[ResultRow]) -> str:
     """Receptor (MODEL 1) + each top pose (MODEL 2..N) as a multi-model PDB.
 

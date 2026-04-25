@@ -15,6 +15,7 @@ class ExportFormat(str, enum.Enum):
     csv = "csv"
     sdf = "sdf"
     pdb = "pdb"
+    pdf = "pdf"
 
 
 class ScreenCreateRequest(BaseModel):
@@ -99,3 +100,21 @@ class ScreenResultsResponse(BaseModel):
     screen_id: uuid.UUID
     status: ScreenStatus
     rows: list[ResultRow]
+
+
+class ScreenSummary(BaseModel):
+    """Compact projection used by GET /v1/screens (history page)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    screen_id: uuid.UUID
+    uniprot_accession: str
+    status: ScreenStatus
+    created_at: datetime
+    completed_at: datetime | None = None
+    compounds_total: int = 0
+
+
+class ScreenListResponse(BaseModel):
+    request_id: str
+    screens: list[ScreenSummary]
