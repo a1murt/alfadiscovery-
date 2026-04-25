@@ -67,8 +67,18 @@ async def search_targets(
     ]
 
 
-async def _persist_target(session: AsyncSession, entry: UniProtEntry) -> None:
-    """Upsert a UniProt entry into the ``targets`` table."""
+async def _persist_target(
+    session: AsyncSession,
+    entry: UniProtEntry,
+    *,
+    chembl_target_id: str | None,
+) -> None:
+    """Upsert a UniProt entry into the ``targets`` table.
+
+    ``chembl_target_id`` is stowed in metadata_json so the screen worker can
+    skip a redundant ChEMBL lookup later. ``run_screen.py`` reads it from
+    ``target.metadata_json["chembl_target_id"]``.
+    """
     payload = {
         "uniprot_accession": entry.accession,
         "gene_name": entry.gene_name,
@@ -80,6 +90,7 @@ async def _persist_target(session: AsyncSession, entry: UniProtEntry) -> None:
             "function": entry.function_summary,
             "diseases": [d.model_dump() for d in entry.diseases],
             "pfam_domains": [p.model_dump() for p in entry.pfam_domains],
+            "chembl_target_id": chembl_target_id,
         },
     }
     dialect = session.get_bind().dialect.name
@@ -122,6 +133,79 @@ async def _persist_structure(
     await session.execute(stmt)
 
 
+async def _load_target_from_db(
+    session: AsyncSession, accession: str
+) -> TargetDetail | None:
+    """Build a full TargetDetail from the persisted rows, or return None.
+
+    A target is considered "fully resolved" iff it has a Target row AND at
+    least one Structure row (even if just the AlphaFold fallback). A bare
+    Target row alone means a previous resolve crashed mid-flight, so we
+    refuse the cache and let the caller redo the external fetches.
+    """
+    target = await session.get(Target, accession)
+    if target is None:
+        return None
+    structs_q = select(Structure).where(Structure.uniprot_accession == accession)
+    structures = list((await session.execute(structs_q)).scalars())
+    if not structures:
+        return None
+
+    meta = target.metadata_json or {}
+    detail_structures: list[TargetDetailStructure] = []
+    # Reorder same way the live path does: co-crystals → apo → AlphaFold,
+    # within each tier by best resolution.
+    def _sort_key(s: Structure) -> tuple:
+        if s.source == StructureSource.alphafold:
+            tier = 2
+        elif s.has_ligand:
+            tier = 0
+        else:
+            tier = 1
+        return (tier, s.resolution if s.resolution is not None else 99.0)
+
+    for s in sorted(structures, key=_sort_key):
+        if s.source == StructureSource.alphafold:
+            label = _format_alphafold_label(
+                accession, (s.metadata_json or {}).get("avg_plddt")
+            )
+            source = "alphafold"
+        else:
+            label_parts = [s.pdb_id]
+            if s.has_ligand and s.ligand_ids:
+                label_parts.append(f"with bound {s.ligand_ids[0]}")
+            if s.resolution is not None:
+                label_parts.append(f"{s.resolution:.2f} Å")
+            label = " — ".join(label_parts) if len(label_parts) > 1 else label_parts[0]
+            source = "rcsb"
+        detail_structures.append(
+            TargetDetailStructure(
+                pdb_id=s.pdb_id,
+                source=source,
+                resolution=s.resolution,
+                has_ligand=s.has_ligand,
+                ligand_ids=list(s.ligand_ids or []),
+                label=label,
+            )
+        )
+
+    diseases_raw = meta.get("diseases") or []
+    pfam_raw = meta.get("pfam_domains") or []
+    return TargetDetail(
+        request_id="",  # filled in by the router
+        uniprot_accession=target.uniprot_accession,
+        gene_name=target.gene_name,
+        organism=target.organism,
+        protein_name=target.protein_name,
+        chembl_target_id=meta.get("chembl_target_id"),
+        sequence_length=meta.get("sequence_length"),
+        function_text=meta.get("function"),
+        diseases=[d["description"] for d in diseases_raw if d.get("description")],
+        pfam_domains=[p.get("name") or p.get("pfam_id") for p in pfam_raw],
+        structures=detail_structures,
+    )
+
+
 async def resolve_target(
     *,
     accession: str,
@@ -133,18 +217,34 @@ async def resolve_target(
 ) -> TargetDetail:
     """Fetch + persist a complete target view (UniProt + ChEMBL + structures).
 
+    First checks the local DB — for human EGFR a fresh resolve fans out into
+    ~50 parallel RCSB metadata calls plus UniProt/ChEMBL/AlphaFold, taking
+    10–30 s and rate-limiting RCSB. Once a target has been resolved once,
+    every subsequent visit is a single Postgres query.
+
     Structures are sorted: co-crystals (with ligand) first, then apo PDB
     entries, then the AlphaFold prediction as last-resort fallback. Within
     each tier, sort by best resolution (lowest Å).
     """
+    cached = await _load_target_from_db(session, accession)
+    if cached is not None:
+        log.info("target_resolve_cache_hit", accession=accession)
+        return cached
+    log.info("target_resolve_cache_miss", accession=accession)
+
     entry = await uniprot.get_by_accession(accession)
-    await _persist_target(session, entry)
 
     chembl_target = None
     try:
         chembl_target = await chembl.get_target_by_uniprot(accession)
     except NotFoundError:
         log.info("chembl_target_not_found", accession=accession)
+
+    await _persist_target(
+        session,
+        entry,
+        chembl_target_id=chembl_target.target_chembl_id if chembl_target else None,
+    )
 
     import contextlib
 
