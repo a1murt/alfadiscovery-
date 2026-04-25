@@ -20,15 +20,16 @@ depends_on: str | Sequence[str] | None = None
 
 
 # Enums declared once and reused so we don't re-CREATE TYPE on every column.
-# ``create_type=False`` keeps SQLAlchemy from auto-issuing CREATE TYPE while
-# building the table — we drive creation explicitly in ``upgrade()`` below.
-structure_source = sa.Enum(
+# Using ``postgresql.ENUM`` (not generic ``sa.Enum``) so ``create_type=False``
+# is actually honored during ``op.create_table`` — generic ``sa.Enum`` ignores
+# the flag and reissues CREATE TYPE on each column reference.
+structure_source = postgresql.ENUM(
     "rcsb",
     "alphafold",
     name="structure_source",
     create_type=False,
 )
-screen_status = sa.Enum(
+screen_status = postgresql.ENUM(
     "queued",
     "resolving",
     "fetching",
