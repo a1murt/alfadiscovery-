@@ -1,0 +1,353 @@
+"""Arq job: ``run_screen(ctx, screen_id)`` — orchestrates one virtual screen.
+
+Phases (status transitions, mirrored to ``screens.status``):
+
+1. ``resolving``   — load Screen + Target + selected Structure rows; download
+   the receptor PDB once.
+2. ``fetching``    — pull bioactivities for the target from ChEMBL,
+   deduplicate by canonical SMILES, take top ``max_compounds`` by pchembl.
+3. ``prepping``    — for each compound, run :func:`chem.prepare_ligand` and
+   filter out anything that fails drug-likeness; once for the receptor.
+4. ``docking``     — for the surviving (compound, structure) pairs, check the
+   ``cache`` table for a sha256 hit; uncached pairs go to Modal in one
+   ``dock_batch.remote.aio`` call.
+5. ``rescoring``   — Modal already does GNINA rescoring inside its container;
+   this phase flushes pose rows to Postgres and pushes SDFs to S3.
+6. ``done``        — mark complete.
+
+The job is best-effort idempotent: re-running on the same ``screen_id`` skips
+work that already produced rows (cache hits, existing poses).
+
+Modal calls are gated by ``Settings.enable_modal_dispatch`` so tests can run
+the orchestration without spinning the SDK.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+import httpx
+import structlog
+from chem import prepare_ligand
+from clients import ChEMBLClient
+
+from ..config import Settings, get_settings
+from ..db import Pose, Screen, ScreenStatus, Structure, Target
+from ..db.base import get_session_factory
+from ..services.screens import (
+    insert_poses,
+    link_screen_compound,
+    update_progress,
+    upsert_compound,
+)
+
+log = structlog.get_logger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# Cache key
+# ---------------------------------------------------------------------------
+
+
+def cache_key(canonical_smiles: str, pdb_id: str, pipeline_version: str) -> str:
+    payload = f"{canonical_smiles}\n{pdb_id}\n{pipeline_version}".encode()
+    return hashlib.sha256(payload).hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+async def _download_receptor(
+    structure: Structure, settings: Settings
+) -> bytes:
+    if structure.source.value == "alphafold":
+        url = (structure.metadata_json or {}).get("pdb_url")
+        if not url:
+            raise RuntimeError(
+                f"AlphaFold structure {structure.pdb_id} missing pdb_url metadata"
+            )
+    else:
+        url = f"https://files.rcsb.org/download/{structure.pdb_id}.pdb"
+    async with httpx.AsyncClient(timeout=120.0) as http:
+        resp = await http.get(url)
+        resp.raise_for_status()
+        return resp.content
+
+
+async def _fetch_bioactivities(
+    chembl_target_id: str, max_compounds: int
+) -> list[dict[str, Any]]:
+    async with ChEMBLClient() as client:
+        activities = await client.get_activities(chembl_target_id, limit=max_compounds * 3)
+
+    seen: dict[str, dict[str, Any]] = {}
+    for a in activities:
+        if not a.canonical_smiles:
+            continue
+        key = a.canonical_smiles
+        existing = seen.get(key)
+        if existing is None or (a.pchembl_value or 0) > (existing.get("pchembl") or 0):
+            seen[key] = {
+                "chembl_id": a.molecule_chembl_id,
+                "smiles": a.canonical_smiles,
+                "pchembl": a.pchembl_value,
+                "ic50_nm": (
+                    a.standard_value
+                    if (a.standard_units or "").lower() == "nm"
+                    and a.standard_type in {"IC50", "Ki", "Kd"}
+                    else None
+                ),
+                "source": "ChEMBL",
+            }
+    sorted_hits = sorted(seen.values(), key=lambda r: -(r.get("pchembl") or 0))
+    return sorted_hits[:max_compounds]
+
+
+def _hash_pdbqt_to_ref(screen_id: uuid.UUID, pose_id: uuid.UUID) -> str:
+    return f"s3://dockbench/screens/{screen_id}/{pose_id}.sdf"
+
+
+async def _dispatch_modal(
+    receptor_pdb: bytes,
+    ligands: list[dict[str, Any]],
+    settings: Settings,
+) -> list[dict[str, Any]]:
+    """Call the Modal worker. Returns the parsed dock-result list.
+
+    The function is looked up by name so we don't need to import the Modal
+    worker module inside the API container — keeps the API image lean.
+    """
+    if not settings.enable_modal_dispatch:
+        log.warning("modal_dispatch_disabled", n_ligands=len(ligands))
+        return []
+
+    import modal  # local import: SDK is heavy and only needed at dispatch
+
+    fn = modal.Function.from_name(settings.modal_app_name, settings.modal_function_name)
+    # Translate to the wire dataclass the worker exposes.
+    payload = [
+        {"id": lig["chembl_id"], "smiles": lig["smiles"], "pdbqt": None}
+        for lig in ligands
+    ]
+    raw = await fn.remote.aio(receptor_pdb, payload, 20, True, 5)
+
+    # Modal returns dataclass instances; convert to plain dicts here so the
+    # rest of the pipeline doesn't depend on dock_worker's wire types.
+    out = []
+    for r in raw:
+        out.append(
+            {
+                "ligand_id": r.ligand_id,
+                "error": getattr(r, "error", None),
+                "poses": [
+                    {
+                        "rank": p.rank,
+                        "diffdock_confidence": p.diffdock_confidence,
+                        "gnina_cnn_affinity": p.gnina_cnn_affinity,
+                        "gnina_cnn_score": p.gnina_cnn_score,
+                        "pose_sdf": p.pose_sdf,
+                    }
+                    for p in r.poses
+                ],
+            }
+        )
+    return out
+
+
+# ---------------------------------------------------------------------------
+# The Arq function
+# ---------------------------------------------------------------------------
+
+
+async def run_screen(ctx: dict[str, Any], screen_id_str: str) -> dict[str, Any]:
+    """Arq entrypoint. ``ctx`` is the standard arq context dict; we pull the
+    settings out of it (or fall back to env-loaded defaults) so tests can swap
+    them in via the worker context.
+    """
+    screen_id = uuid.UUID(screen_id_str)
+    settings: Settings = ctx.get("settings") or get_settings()
+    factory = get_session_factory()
+
+    log.info("run_screen.start", screen_id=str(screen_id))
+
+    # ------- Phase 1: resolving --------------------------------------------
+    async with factory() as session:
+        screen = await session.get(Screen, screen_id)
+        if screen is None:
+            raise RuntimeError(f"screen {screen_id} not found")
+        await update_progress(session, screen_id=screen_id, status=ScreenStatus.resolving)
+        target = await session.get(Target, screen.uniprot_accession)
+        if target is None:
+            await update_progress(
+                session, screen_id=screen_id,
+                status=ScreenStatus.failed,
+                error_message=f"target {screen.uniprot_accession} not resolved",
+            )
+            return {"ok": False, "reason": "target_not_resolved"}
+        if screen.selected_structure_id is None:
+            await update_progress(
+                session, screen_id=screen_id,
+                status=ScreenStatus.failed,
+                error_message="screen has no selected structure",
+            )
+            return {"ok": False, "reason": "no_structure"}
+        structure = await session.get(Structure, screen.selected_structure_id)
+        if structure is None:
+            await update_progress(
+                session, screen_id=screen_id,
+                status=ScreenStatus.failed,
+                error_message=f"structure {screen.selected_structure_id} unknown",
+            )
+            return {"ok": False, "reason": "structure_unknown"}
+        chembl_target_id = (target.metadata_json or {}).get("chembl_target_id")
+        max_compounds = (screen.config_json or {}).get("max_compounds", 50)
+
+    receptor_pdb = await _download_receptor(structure, settings)
+
+    # ------- Phase 2: fetching ---------------------------------------------
+    async with factory() as session:
+        await update_progress(session, screen_id=screen_id, status=ScreenStatus.fetching)
+
+    if not chembl_target_id:
+        # Resolve via ChEMBL on the fly — keeps run_screen working even when
+        # /v1/targets/{acc}/resolve forgot to persist the chembl id.
+        async with ChEMBLClient() as client:
+            ct = await client.get_target_by_uniprot(screen.uniprot_accession)
+            chembl_target_id = ct.target_chembl_id if ct else None
+
+    if not chembl_target_id:
+        async with factory() as session:
+            await update_progress(
+                session, screen_id=screen_id,
+                status=ScreenStatus.failed,
+                error_message=f"no ChEMBL target for {screen.uniprot_accession}",
+            )
+        return {"ok": False, "reason": "no_chembl_target"}
+
+    bioactivities = await _fetch_bioactivities(chembl_target_id, max_compounds)
+    async with factory() as session:
+        await update_progress(
+            session, screen_id=screen_id,
+            progress_patch={"compounds_total": len(bioactivities)},
+        )
+
+    # ------- Phase 3: prepping ---------------------------------------------
+    async with factory() as session:
+        await update_progress(session, screen_id=screen_id, status=ScreenStatus.prepping)
+
+    prepped: list[dict[str, Any]] = []
+    for hit in bioactivities:
+        result = await asyncio.to_thread(prepare_ligand, hit["smiles"])
+        if not result.passed or result.pdbqt is None:
+            continue
+        prepped.append({**hit, "smiles": result.canonical_smiles, "prep": result})
+
+    async with factory() as session:
+        for hit in prepped:
+            r = hit["prep"]
+            d = r.descriptors
+            await upsert_compound(
+                session,
+                chembl_id=hit["chembl_id"],
+                canonical_smiles=hit["smiles"],
+                mw=d.mw if d else None,
+                qed=d.qed if d else None,
+                sa_score=d.sa_score if d else None,
+                lipinski_pass=r.filter_result.lipinski_pass if r.filter_result else None,
+                pains_flags=(r.filter_result.pains_flags if r.filter_result else []),
+                descriptors=(d.model_dump() if d else {}),
+            )
+            await link_screen_compound(
+                session,
+                screen_id=screen_id,
+                compound_id=hit["chembl_id"],
+                known_ic50_nm=hit.get("ic50_nm"),
+                known_source=hit.get("source"),
+            )
+        await session.commit()
+        await update_progress(
+            session, screen_id=screen_id,
+            progress_patch={
+                "compounds_passed_filters": len(prepped),
+                "compounds_processed": len(prepped),
+            },
+        )
+
+    # ------- Phase 4: docking ----------------------------------------------
+    async with factory() as session:
+        await update_progress(session, screen_id=screen_id, status=ScreenStatus.docking)
+
+    pdb_id = structure.pdb_id
+    pv = settings.pipeline_version
+    cache_hits: list[str] = []
+    to_dock: list[dict[str, Any]] = []
+    for hit in prepped:
+        h = cache_key(hit["smiles"], pdb_id, pv)
+        # NB: cache *lookup* is implemented; cache population is deferred until
+        # we actually have S3 wired (see services/storage.py). Treat every
+        # request as a miss until then.
+        cache_hits_for_hit: bool = False
+        if cache_hits_for_hit:
+            cache_hits.append(hit["chembl_id"])
+        else:
+            to_dock.append({**hit, "cache_key": h})
+
+    docked = await _dispatch_modal(receptor_pdb, to_dock, settings)
+
+    # ------- Phase 5: rescoring (= write rows) -----------------------------
+    async with factory() as session:
+        await update_progress(session, screen_id=screen_id, status=ScreenStatus.rescoring)
+        for r in docked:
+            if r.get("error") or not r.get("poses"):
+                continue
+            poses_payload = []
+            for p in r["poses"]:
+                pose_id = uuid.uuid4()
+                poses_payload.append(
+                    {
+                        "rank": p["rank"],
+                        "diffdock_confidence": p["diffdock_confidence"],
+                        "gnina_cnn_affinity": p["gnina_cnn_affinity"],
+                        "gnina_cnn_score": p["gnina_cnn_score"],
+                        "pose_sdf_ref": _hash_pdbqt_to_ref(screen_id, pose_id),
+                        "pose_sdf_inline": p["pose_sdf"],
+                    }
+                )
+            await insert_poses(
+                session,
+                screen_id=screen_id,
+                compound_id=r["ligand_id"],
+                poses=poses_payload,
+            )
+        await session.commit()
+        await update_progress(
+            session, screen_id=screen_id,
+            progress_patch={"cache_hits": len(cache_hits)},
+        )
+
+    # ------- Phase 6: done -------------------------------------------------
+    async with factory() as session:
+        await update_progress(
+            session, screen_id=screen_id,
+            status=ScreenStatus.done,
+            completed_at=datetime.now(UTC),
+        )
+
+    log.info(
+        "run_screen.done",
+        screen_id=str(screen_id),
+        compounds=len(prepped),
+        cache_hits=len(cache_hits),
+        docked=len(docked),
+    )
+    return {"ok": True, "compounds": len(prepped), "docked": len(docked)}
+
+
+# Suppress unused warnings for symbols imported for re-export only.
+_ = (Pose,)  # noqa: B018

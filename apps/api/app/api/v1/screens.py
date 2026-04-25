@@ -1,0 +1,171 @@
+"""POST /v1/screens, GET /v1/screens/{id}, GET /v1/screens/{id}/results,
+GET /v1/screens/{id}/export.{csv,sdf,pdb}.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+from arq.connections import ArqRedis
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import PlainTextResponse, Response
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ...db import get_session
+from ...middleware.request_id import request_id
+from ...schemas import (
+    ExportFormat,
+    ScreenCreateRequest,
+    ScreenCreateResponse,
+    ScreenResultsResponse,
+    ScreenStatusResponse,
+)
+from ...services import export as export_service
+from ...services.screens import (
+    ScreenNotFound,
+    TargetNotResolved,
+    create_screen,
+    fetch_results,
+    get_screen,
+    screen_to_status,
+)
+from .deps import arq_pool
+
+router = APIRouter()
+
+
+@router.post("", response_model=ScreenCreateResponse, status_code=202)
+async def create(
+    body: ScreenCreateRequest,
+    rid: str = Depends(request_id),
+    session: AsyncSession = Depends(get_session),
+    queue: ArqRedis = Depends(arq_pool),
+) -> ScreenCreateResponse:
+    try:
+        screen = await create_screen(
+            session=session,
+            uniprot_accession=body.uniprot_accession.upper(),
+            selected_structure_id=body.selected_structure_id,
+            max_compounds=body.max_compounds,
+            config=body.config,
+        )
+    except TargetNotResolved as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    await queue.enqueue_job("run_screen", str(screen.id), _job_id=f"screen-{screen.id}")
+    return ScreenCreateResponse(
+        request_id=rid, screen_id=screen.id, status=screen.status
+    )
+
+
+@router.get("/{screen_id}", response_model=ScreenStatusResponse)
+async def status(
+    screen_id: uuid.UUID,
+    rid: str = Depends(request_id),
+    session: AsyncSession = Depends(get_session),
+) -> ScreenStatusResponse:
+    try:
+        screen = await get_screen(session, screen_id)
+    except ScreenNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return screen_to_status(screen, request_id=rid)
+
+
+@router.get("/{screen_id}/results", response_model=ScreenResultsResponse)
+async def results(
+    screen_id: uuid.UUID,
+    rid: str = Depends(request_id),
+    session: AsyncSession = Depends(get_session),
+) -> ScreenResultsResponse:
+    try:
+        screen = await get_screen(session, screen_id)
+    except ScreenNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    rows = await fetch_results(session, screen_id, include_inline_sdf=False)
+    return ScreenResultsResponse(
+        request_id=rid, screen_id=screen.id, status=screen.status, rows=rows
+    )
+
+
+@router.get("/{screen_id}/export.{fmt}")
+async def export(
+    screen_id: uuid.UUID,
+    fmt: str,
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    try:
+        ExportFormat(fmt)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"unknown export format {fmt!r}; want one of csv, sdf, pdb",
+        ) from exc
+
+    try:
+        screen = await get_screen(session, screen_id)
+    except ScreenNotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    rows = await fetch_results(session, screen_id, include_inline_sdf=True)
+    fname_stub = f"screen-{screen.id}"
+    if fmt == "csv":
+        body = export_service.render_csv(rows)
+        return PlainTextResponse(
+            body,
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="{fname_stub}.csv"'},
+        )
+    if fmt == "sdf":
+        body = export_service.render_sdf(rows)
+        return PlainTextResponse(
+            body,
+            media_type="chemical/x-mdl-sdfile",
+            headers={"Content-Disposition": f'attachment; filename="{fname_stub}.sdf"'},
+        )
+    # PDB — needs the receptor PDB; we read it from the structure metadata.
+    if screen.selected_structure_id is None:
+        raise HTTPException(
+            status_code=409,
+            detail="cannot export PDB: screen has no selected structure",
+        )
+    receptor_pdb = await _fetch_receptor_pdb(session, screen.selected_structure_id)
+    body = export_service.render_pdb(receptor_pdb, rows)
+    return PlainTextResponse(
+        body,
+        media_type="chemical/x-pdb",
+        headers={"Content-Disposition": f'attachment; filename="{fname_stub}.pdb"'},
+    )
+
+
+async def _fetch_receptor_pdb(session: AsyncSession, pdb_id: str) -> str:
+    """Resolve a structure id to a receptor PDB body.
+
+    For RCSB ids we hit ``files.rcsb.org`` directly; for AlphaFold predictions
+    the URL is stored in the structure's ``metadata_json`` payload.
+    """
+    from ...db import Structure, StructureSource
+
+    structure = await session.get(Structure, pdb_id)
+    if structure is None:
+        raise HTTPException(status_code=404, detail=f"structure {pdb_id!r} unknown")
+
+    import httpx
+
+    if structure.source == StructureSource.alphafold:
+        meta = structure.metadata_json or {}
+        url = meta.get("pdb_url")
+        if not url:
+            raise HTTPException(
+                status_code=502, detail="AlphaFold structure missing pdb_url"
+            )
+    else:
+        url = f"https://files.rcsb.org/download/{pdb_id}.pdb"
+
+    async with httpx.AsyncClient(timeout=60.0) as http:
+        resp = await http.get(url)
+        if resp.status_code != 200:
+            raise HTTPException(
+                status_code=502,
+                detail=f"failed to fetch receptor PDB ({resp.status_code})",
+            )
+        return resp.text

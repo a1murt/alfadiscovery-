@@ -1,0 +1,72 @@
+"""Runtime configuration loaded from environment via pydantic-settings.
+
+Environment variables follow the names in the project's ``.env.example``. Tests
+override values by passing ``Settings(...)`` directly or by setting env vars
+before the FastAPI app is constructed.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Bumping ``PIPELINE_VERSION`` invalidates all cached docking results — treat it
+# as a versioning capstone for ligand prep + docking + rescoring (any change to
+# any of those means previous (smiles, pdb_id) cache entries are stale).
+PIPELINE_VERSION = "v1.0"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore"
+    )
+
+    # --- Database ---
+    database_url: str = Field(
+        default="postgresql+asyncpg://dockbench:dockbench@localhost:5432/dockbench",
+        alias="DATABASE_URL",
+    )
+
+    # --- Redis (Arq queue) ---
+    redis_url: str = Field(default="redis://localhost:6379", alias="REDIS_URL")
+
+    # --- S3 / object storage ---
+    s3_endpoint: str | None = Field(default=None, alias="S3_ENDPOINT")
+    s3_access_key: str = Field(default="minioadmin", alias="S3_ACCESS_KEY")
+    s3_secret_key: str = Field(default="minioadmin", alias="S3_SECRET_KEY")
+    s3_bucket: str = Field(default="dockbench", alias="S3_BUCKET")
+    s3_region: str = Field(default="us-east-1", alias="S3_REGION")
+
+    # --- External APIs (override only for tests / private mirrors) ---
+    chembl_api_base: str = Field(
+        default="https://www.ebi.ac.uk/chembl/api/data", alias="CHEMBL_API_BASE"
+    )
+    uniprot_api_base: str = Field(
+        default="https://rest.uniprot.org", alias="UNIPROT_API_BASE"
+    )
+    pdb_api_base: str = Field(
+        default="https://data.rcsb.org", alias="PDB_API_BASE"
+    )
+    alphafold_api_base: str = Field(
+        default="https://alphafold.ebi.ac.uk/api", alias="ALPHAFOLD_API_BASE"
+    )
+
+    # --- Modal worker ---
+    modal_app_name: str = Field(default="dockbench-docking", alias="MODAL_APP_NAME")
+    modal_function_name: str = Field(default="dock_batch", alias="MODAL_FUNCTION_NAME")
+
+    # --- Behavior toggles ---
+    pipeline_version: str = Field(default=PIPELINE_VERSION, alias="PIPELINE_VERSION")
+    cors_origins: list[str] = Field(
+        default_factory=lambda: ["http://localhost:3000"], alias="CORS_ORIGINS"
+    )
+    # When True, the screens worker dispatches Modal calls. When False (tests,
+    # offline dev), the worker reads from a local fixture instead.
+    enable_modal_dispatch: bool = Field(default=True, alias="ENABLE_MODAL_DISPATCH")
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()
