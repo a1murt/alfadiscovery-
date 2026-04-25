@@ -32,7 +32,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install uv (matches what we use locally — keeps lockfile semantics).
-COPY --from=ghcr.io/astral-sh/uv:0.5.11 /uv /usr/local/bin/uv
+# Using the install script rather than COPY --from=ghcr.io because some hosts
+# block GHCR.
+ADD https://astral.sh/uv/install.sh /tmp/uv-install.sh
+RUN sh /tmp/uv-install.sh && \
+    mv /root/.local/bin/uv /usr/local/bin/uv && \
+    rm /tmp/uv-install.sh
 
 WORKDIR /app
 
