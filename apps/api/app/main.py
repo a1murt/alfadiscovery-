@@ -12,6 +12,7 @@ import structlog
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .api.v1 import v1_router
 from .config import get_settings
@@ -19,6 +20,45 @@ from .db.base import init_engine
 from .middleware.request_id import RequestIdMiddleware
 
 _log = structlog.get_logger(__name__)
+
+
+class PrivateNetworkAccessMiddleware:
+    """Adds ``Access-Control-Allow-Private-Network: true`` to preflight responses.
+
+    Chrome 130+ enforces Private Network Access for fetches that cross address
+    spaces (public→private, private→loopback). Even when the page and API are
+    on the same private IP, certain enterprise / lab network configurations
+    cause Chrome to require this opt-in header. CORSMiddleware doesn't speak
+    PNA, so we layer it on as a tiny ASGI wrapper that runs *outside*
+    CORSMiddleware and only injects the header when the client explicitly
+    requested it.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        wants_pna = any(
+            name == b"access-control-request-private-network" and value == b"true"
+            for name, value in scope.get("headers", [])
+        )
+        if not wants_pna:
+            await self.app(scope, receive, send)
+            return
+
+        async def _send(message):
+            if message["type"] == "http.response.start":
+                message.setdefault("headers", [])
+                message["headers"] = [
+                    *message["headers"],
+                    (b"access-control-allow-private-network", b"true"),
+                ]
+            await send(message)
+
+        await self.app(scope, receive, _send)
 
 
 @asynccontextmanager
@@ -41,7 +81,11 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["*"],
         expose_headers=["X-Request-Id"],
+        max_age=600,
     )
+    # PNA wrapper sits OUTSIDE CORSMiddleware (added last → outermost) so it
+    # can decorate the OPTIONS response with the PNA opt-in header.
+    app.add_middleware(PrivateNetworkAccessMiddleware)
 
     app.include_router(v1_router)
 
