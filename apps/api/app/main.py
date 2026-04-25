@@ -8,13 +8,17 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+import structlog
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from .api.v1 import v1_router
 from .config import get_settings
 from .db.base import init_engine
 from .middleware.request_id import RequestIdMiddleware
+
+_log = structlog.get_logger(__name__)
 
 
 @asynccontextmanager
@@ -40,6 +44,23 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(v1_router)
+
+    @app.exception_handler(Exception)
+    async def _unhandled_exc(request: Request, exc: Exception) -> JSONResponse:
+        # Without an explicit handler, an unhandled exception escapes
+        # CORSMiddleware and the browser reports it as a CORS error rather
+        # than a 500. Returning JSONResponse keeps it inside the middleware
+        # stack so CORS headers get attached.
+        _log.error(
+            "unhandled_exception",
+            path=request.url.path,
+            method=request.method,
+            error=repr(exc),
+        )
+        return JSONResponse(
+            {"detail": f"internal error: {exc!r}"},
+            status_code=500,
+        )
 
     @app.get("/health")
     async def health() -> dict[str, str]:

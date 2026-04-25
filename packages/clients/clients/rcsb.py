@@ -125,7 +125,15 @@ class RCSBClient:
             resp = await self._post(self._search_url, query)
         except NotFoundError:
             return []
-        data = resp.json()
+        # RCSB's search endpoint returns 204 with an empty body when there are
+        # zero hits (e.g. for non-human UniProt accessions with no PDB entries).
+        # Treat anything we can't parse as JSON the same as "no hits".
+        if not resp.content:
+            return []
+        try:
+            data = resp.json()
+        except ValueError:
+            return []
         ids = [hit["identifier"] for hit in data.get("result_set", [])]
         if not ids:
             return []
