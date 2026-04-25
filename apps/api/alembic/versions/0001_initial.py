@@ -20,10 +20,25 @@ depends_on: str | Sequence[str] | None = None
 
 
 # Enums declared once and reused so we don't re-CREATE TYPE on every column.
-structure_source = sa.Enum("rcsb", "alphafold", name="structure_source")
+# ``create_type=False`` keeps SQLAlchemy from auto-issuing CREATE TYPE while
+# building the table — we drive creation explicitly in ``upgrade()`` below.
+structure_source = sa.Enum(
+    "rcsb",
+    "alphafold",
+    name="structure_source",
+    create_type=False,
+)
 screen_status = sa.Enum(
-    "queued", "resolving", "fetching", "prepping", "docking", "rescoring", "done", "failed",
+    "queued",
+    "resolving",
+    "fetching",
+    "prepping",
+    "docking",
+    "rescoring",
+    "done",
+    "failed",
     name="screen_status",
+    create_type=False,
 )
 
 
