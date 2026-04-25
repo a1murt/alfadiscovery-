@@ -243,7 +243,21 @@ async def run_screen(ctx: dict[str, Any], screen_id_str: str) -> dict[str, Any]:
 
     prepped: list[dict[str, Any]] = []
     for hit in bioactivities:
-        result = await asyncio.to_thread(prepare_ligand, hit["smiles"])
+        # Belt-and-suspenders: prepare_ligand owns its own error handling, but
+        # we still wrap it so a surprise upstream exception (e.g. a Meeko
+        # ValueError on a multi-fragment SMILES that slipped past our
+        # stripping) only loses one compound instead of failing the whole
+        # screen.
+        try:
+            result = await asyncio.to_thread(prepare_ligand, hit["smiles"])
+        except Exception as exc:
+            log.warning(
+                "ligand_prep_crashed",
+                chembl_id=hit.get("chembl_id"),
+                smiles=hit.get("smiles"),
+                error=str(exc),
+            )
+            continue
         if not result.passed or result.pdbqt is None:
             continue
         prepped.append({**hit, "smiles": result.canonical_smiles, "prep": result})

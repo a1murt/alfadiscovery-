@@ -77,6 +77,14 @@ def _canonicalize(smiles: str) -> tuple[Chem.Mol | None, str | None]:
     mol = Chem.MolFromSmiles(smiles)
     if mol is None:
         return None, None
+    # ChEMBL stores many compounds as salts/co-crystals (e.g.
+    # ``[Na+].CC(=O)O[-]``). Meeko refuses anything with >1 fragment, and the
+    # 3D embedding step also gets confused by detached counterions. Reduce to
+    # the principal organic fragment up-front so the rest of the pipeline
+    # only ever sees a single connected molecule.
+    frags = Chem.GetMolFrags(mol, asMols=True)
+    if len(frags) > 1:
+        mol = max(frags, key=lambda f: f.GetNumHeavyAtoms())
     return mol, Chem.MolToSmiles(mol, canonical=True)
 
 
@@ -148,6 +156,19 @@ def _to_sdf(mol: Chem.Mol) -> str:
     return sio.getvalue()
 
 
+def _largest_fragment(mol: Chem.Mol) -> Chem.Mol:
+    """Return the largest-by-heavy-atom-count fragment of ``mol``.
+
+    ChEMBL frequently stores compounds as salts ("[Na+].CC(=O)O[-]") or
+    co-crystals; Meeko refuses anything with >1 fragment. We strip down to
+    the principal organic fragment before handing off.
+    """
+    frags = Chem.GetMolFrags(mol, asMols=True)
+    if len(frags) <= 1:
+        return mol
+    return max(frags, key=lambda f: f.GetNumHeavyAtoms())
+
+
 def _to_pdbqt(mol: Chem.Mol) -> tuple[str | None, str | None]:
     """Return (pdbqt_string, error). Imports Meeko lazily to keep import time low."""
     try:
@@ -155,8 +176,16 @@ def _to_pdbqt(mol: Chem.Mol) -> tuple[str | None, str | None]:
     except ImportError as exc:  # pragma: no cover
         return None, f"meeko not available: {exc}"
 
+    # Defensive: even after upstream stripping, some embedded conformers can
+    # split into pieces. Send only the largest fragment to Meeko, and catch
+    # any unexpected ValueError so a single bad ligand doesn't crash the
+    # caller's loop.
+    mol = _largest_fragment(mol)
     prep = MoleculePreparation()
-    setups = prep.prepare(mol)
+    try:
+        setups = prep.prepare(mol)
+    except Exception as exc:
+        return None, f"meeko.prepare failed: {exc}"
     if not setups:
         return None, "Meeko produced no setups"
     pdbqt, ok, err = PDBQTWriterLegacy.write_string(setups[0])
