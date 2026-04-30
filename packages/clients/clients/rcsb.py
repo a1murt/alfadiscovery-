@@ -85,7 +85,7 @@ class RCSBClient:
         )
         self._sem = asyncio.Semaphore(max_concurrent_metadata)
 
-    async def __aenter__(self) -> "RCSBClient":
+    async def __aenter__(self) -> RCSBClient:
         return self
 
     async def __aexit__(self, *exc: object) -> None:

@@ -3,7 +3,6 @@ from __future__ import annotations
 import re
 
 import pytest
-
 from clients import NotFoundError, UniProtClient
 
 UNIPROT_ENTRY_P00533 = {

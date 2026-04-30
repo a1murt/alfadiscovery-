@@ -125,7 +125,6 @@ def render_pdf_report(
     from reportlab.lib.styles import getSampleStyleSheet
     from reportlab.lib.units import inch
     from reportlab.platypus import (
-        Image,
         Paragraph,
         SimpleDocTemplate,
         Spacer,
@@ -147,7 +146,7 @@ def render_pdf_report(
     )
     styles = getSampleStyleSheet()
     story: list = [
-        Paragraph(f"<b>dockbench virtual screen</b>", styles["Title"]),
+        Paragraph("<b>dockbench virtual screen</b>", styles["Title"]),
         Paragraph(f"Target: {target_label}", styles["Heading2"]),
     ]
     if structure_id:
@@ -227,8 +226,8 @@ def _render_smiles_png(smiles: str, size: int = 120):
 
         return Paragraph(smiles[:30] + "…", getSampleStyleSheet()["Normal"])
 
-    from reportlab.platypus import Image, Paragraph
     from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import Image, Paragraph
 
     mol = Chem.MolFromSmiles(smiles)
     if mol is None:

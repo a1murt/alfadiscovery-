@@ -133,7 +133,7 @@ class ChEMBLClient:
             headers={"Accept": "application/json", "User-Agent": DEFAULT_USER_AGENT},
         )
 
-    async def __aenter__(self) -> "ChEMBLClient":
+    async def __aenter__(self) -> ChEMBLClient:
         return self
 
     async def __aexit__(self, *exc: object) -> None:

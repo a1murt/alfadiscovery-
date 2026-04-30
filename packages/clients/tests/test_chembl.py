@@ -3,8 +3,7 @@ from __future__ import annotations
 import re
 
 import pytest
-
-from clients import ChEMBLClient, ClientError
+from clients import ChEMBLClient
 
 
 async def test_get_target_by_uniprot(httpx_mock):

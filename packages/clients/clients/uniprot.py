@@ -112,7 +112,7 @@ class UniProtClient:
             headers={"Accept": "application/json", "User-Agent": DEFAULT_USER_AGENT},
         )
 
-    async def __aenter__(self) -> "UniProtClient":
+    async def __aenter__(self) -> UniProtClient:
         return self
 
     async def __aexit__(self, *exc: object) -> None:

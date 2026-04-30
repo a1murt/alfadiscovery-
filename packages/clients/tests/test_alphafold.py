@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 import pytest
-
 from clients import AlphaFoldClient, NotFoundError
-
 
 AF_RESPONSE_P00533 = [
     {

@@ -3,8 +3,7 @@ from __future__ import annotations
 import re
 
 import pytest
-
-from clients import ClientError, RCSBClient
+from clients import RCSBClient
 from clients.rcsb import _parse_ligand_coords
 
 

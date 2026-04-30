@@ -36,7 +36,7 @@ class AlphaFoldClient:
             headers={"Accept": "application/json", "User-Agent": DEFAULT_USER_AGENT},
         )
 
-    async def __aenter__(self) -> "AlphaFoldClient":
+    async def __aenter__(self) -> AlphaFoldClient:
         return self
 
     async def __aexit__(self, *exc: object) -> None:
