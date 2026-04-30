@@ -56,14 +56,19 @@ def create_app() -> FastAPI:
         # CORSMiddleware and the browser reports it as a CORS error rather
         # than a 500. Returning JSONResponse keeps it inside the middleware
         # stack so CORS headers get attached.
+        # We log the full repr server-side but never echo it back to the
+        # caller — that response body is rendered verbatim in the UI and
+        # would leak upstream URLs / stack frames to end users.
+        request_id = request.headers.get("x-request-id")
         _log.error(
             "unhandled_exception",
             path=request.url.path,
             method=request.method,
             error=repr(exc),
+            request_id=request_id,
         )
         return JSONResponse(
-            {"detail": f"internal error: {exc!r}"},
+            {"detail": "internal server error"},
             status_code=500,
         )
 
