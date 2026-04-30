@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
-from clients import AlphaFoldClient, ChEMBLClient, NotFoundError, RCSBClient, UniProtClient
+from clients import (
+    AlphaFoldClient,
+    ChEMBLClient,
+    ClientError,
+    NotFoundError,
+    RCSBClient,
+    UniProtClient,
+)
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -49,6 +56,22 @@ async def resolve(
             alphafold=alphafold,
         )
     except NotFoundError as exc:
-        raise HTTPException(status_code=404, detail=f"target not found: {exc}") from exc
+        raise HTTPException(
+            status_code=404, detail=f"target {accession} not found"
+        ) from exc
+    except ClientError as exc:
+        # Upstream rejected our request (e.g. malformed accession → UniProt 400)
+        # or had a server-side failure. Map 4xx to 400 with a clean message and
+        # 5xx to 502, never bleeding the upstream URL or response body to the
+        # browser.
+        if 400 <= exc.status_code < 500:
+            raise HTTPException(
+                status_code=400,
+                detail=f"invalid accession: {accession}",
+            ) from exc
+        raise HTTPException(
+            status_code=502,
+            detail="upstream data source temporarily unavailable",
+        ) from exc
     detail.request_id = rid
     return detail
