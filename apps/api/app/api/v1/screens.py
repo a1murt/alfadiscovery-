@@ -12,7 +12,7 @@ from fastapi.responses import PlainTextResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...db import Pose, Screen, get_session
+from ...db import Screen, ScreenCompound, get_session
 from ...middleware.request_id import request_id
 from ...schemas import (
     ExportFormat,
@@ -68,14 +68,21 @@ async def list_screens(
     limit: int = 50,
 ) -> ScreenListResponse:
     """Recent screens, newest first. Used by the /screens history page."""
-    pose_count_q = (
-        select(Pose.screen_id, func.count(Pose.id).label("n"))
-        .group_by(Pose.screen_id)
+    # Count compounds linked to each screen (i.e. those that passed prep
+    # filters). Counting Pose rows here would silently report 0 whenever
+    # docking was skipped (e.g. ENABLE_MODAL_DISPATCH=false in dev), which
+    # made the history page misleading even though prep had succeeded.
+    compound_count_q = (
+        select(
+            ScreenCompound.screen_id,
+            func.count(ScreenCompound.compound_id).label("n"),
+        )
+        .group_by(ScreenCompound.screen_id)
         .subquery()
     )
     rows_q = (
-        select(Screen, pose_count_q.c.n)
-        .outerjoin(pose_count_q, pose_count_q.c.screen_id == Screen.id)
+        select(Screen, compound_count_q.c.n)
+        .outerjoin(compound_count_q, compound_count_q.c.screen_id == Screen.id)
         .order_by(Screen.created_at.desc())
         .limit(limit)
     )
