@@ -113,6 +113,116 @@ def _hash_pdbqt_to_ref(screen_id: uuid.UUID, pose_id: uuid.UUID) -> str:
     return f"s3://dockbench/screens/{screen_id}/{pose_id}.sdf"
 
 
+def _local_dock_fallback(
+    receptor_pdb: bytes,
+    ligands: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Offline-dev / test stand-in for the Modal docking call.
+
+    Emits real 3D ligand geometry (RDKit ETKDGv3 + MMFF94s minimisation,
+    translated to the receptor centroid so Mol* shows them sensibly inside
+    the protein) plus deterministic synthetic confidence/affinity numbers so
+    the UI can render a complete results page without the Modal SDK or a GPU.
+
+    Each ligand gets one pose. Scores are derived from a hash of the SMILES so
+    a given compound always ranks at the same spot — useful when iterating on
+    the frontend. These are NOT real docking scores; in production Modal
+    dispatch is enabled and DiffDock-L + GNINA replace this output.
+    """
+    import hashlib
+    from io import StringIO
+
+    import numpy as np
+    from Bio.PDB import PDBParser
+    from rdkit import Chem
+    from rdkit.Chem import AllChem
+
+    # Receptor centroid: average of CA atoms (cheap & robust). Falls back to
+    # origin if parsing fails — the demo still works, just visually offset.
+    centroid = np.zeros(3, dtype=float)
+    try:
+        parser = PDBParser(QUIET=True)
+        struct = parser.get_structure(
+            "rec", StringIO(receptor_pdb.decode("utf-8", errors="replace"))
+        )
+        ca = [a.coord for a in struct.get_atoms() if a.get_id() == "CA"]
+        if ca:
+            centroid = np.mean(np.array(ca, dtype=float), axis=0)
+    except Exception as exc:  # noqa: BLE001 — best-effort fallback
+        log.warning("local_fallback_centroid_failed", error=str(exc))
+
+    out: list[dict[str, Any]] = []
+    for lig in ligands:
+        smiles = lig["smiles"]
+        try:
+            mol = Chem.MolFromSmiles(smiles)
+            if mol is None:
+                raise ValueError("rdkit could not parse smiles")
+            mol = Chem.AddHs(mol)
+            params = AllChem.ETKDGv3()
+            params.randomSeed = (
+                int(hashlib.sha256(smiles.encode()).hexdigest()[:8], 16) & 0x7FFFFFFF
+            )
+            if AllChem.EmbedMolecule(mol, params) != 0:
+                raise ValueError("rdkit embed failed")
+            try:
+                AllChem.MMFFOptimizeMolecule(mol, maxIters=200)
+            except Exception:  # noqa: BLE001 — non-fatal: keep unoptimised geometry
+                pass
+
+            # Translate to the receptor centroid so the pose lands inside the
+            # protein when Mol* renders both side-by-side.
+            conf = mol.GetConformer()
+            coords = np.array(
+                [list(conf.GetAtomPosition(i)) for i in range(mol.GetNumAtoms())]
+            )
+            shift = centroid - coords.mean(axis=0)
+            for i in range(mol.GetNumAtoms()):
+                x, y, z = coords[i] + shift
+                conf.SetAtomPosition(i, (float(x), float(y), float(z)))
+
+            sdf_text = Chem.MolToMolBlock(mol)
+
+            # Deterministic but varied synthetic scores. Range matches what
+            # DiffDock-L / GNINA produce in the wild (confidence ~ -2..0,
+            # affinity ~ 4..9 pKi units, score ~ 0..1) so downstream sort/
+            # display logic doesn't need a special case.
+            seed = int(hashlib.sha256(smiles.encode()).hexdigest()[:16], 16)
+            confidence = -2.0 + (seed % 1000) / 500.0  # -2.0 .. 0.0
+            affinity = 4.0 + ((seed >> 16) % 1000) / 200.0  # 4.0 .. 9.0
+            cnn_score = ((seed >> 32) % 1000) / 1000.0  # 0.0 .. 1.0
+
+            out.append(
+                {
+                    "ligand_id": lig["chembl_id"],
+                    "error": None,
+                    "poses": [
+                        {
+                            "rank": 1,
+                            "diffdock_confidence": confidence,
+                            "gnina_cnn_affinity": affinity,
+                            "gnina_cnn_score": cnn_score,
+                            "pose_sdf": sdf_text,
+                        }
+                    ],
+                }
+            )
+        except Exception as exc:  # noqa: BLE001
+            log.warning(
+                "local_fallback_pose_failed",
+                chembl_id=lig.get("chembl_id"),
+                error=str(exc),
+            )
+            out.append(
+                {
+                    "ligand_id": lig["chembl_id"],
+                    "error": f"local-fallback: {exc}",
+                    "poses": [],
+                }
+            )
+    return out
+
+
 async def _dispatch_modal(
     receptor_pdb: bytes,
     ligands: list[dict[str, Any]],
@@ -124,8 +234,8 @@ async def _dispatch_modal(
     worker module inside the API container — keeps the API image lean.
     """
     if not settings.enable_modal_dispatch:
-        log.warning("modal_dispatch_disabled", n_ligands=len(ligands))
-        return []
+        log.warning("modal_dispatch_disabled_using_local_fallback", n_ligands=len(ligands))
+        return await asyncio.to_thread(_local_dock_fallback, receptor_pdb, ligands)
 
     import modal  # local import: SDK is heavy and only needed at dispatch
 
