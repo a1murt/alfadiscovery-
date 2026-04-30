@@ -33,11 +33,16 @@ export function MolstarViewer({
   visibleRanks,
 }: MolstarViewerProps) {
   const ref = useRef<HTMLDivElement | null>(null);
-  const pluginRef = useRef<PluginUIContext | null>(null);
+  // Plugin lives in state (not a ref) so the load effect re-runs once init
+  // resolves — `useRef` writes don't trigger reactivity, and the receptor /
+  // pose-loading effect must wait for the async createPluginUI() to finish
+  // before it can call any builders.
+  const [plugin, setPlugin] = useState<PluginUIContext | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    let createdPlugin: PluginUIContext | null = null;
     async function init() {
       if (!ref.current) return;
       try {
@@ -52,16 +57,17 @@ export function MolstarViewer({
         spec.config = [
           ...(spec.config ?? []),
         ];
-        const plugin = await createPluginUI({
+        const p = await createPluginUI({
           target: ref.current,
           spec,
           render: renderReact18,
         });
         if (cancelled) {
-          plugin.dispose();
+          p.dispose();
           return;
         }
-        pluginRef.current = plugin;
+        createdPlugin = p;
+        setPlugin(p);
       } catch (err) {
         setError((err as Error).message);
       }
@@ -69,14 +75,13 @@ export function MolstarViewer({
     init();
     return () => {
       cancelled = true;
-      pluginRef.current?.dispose();
-      pluginRef.current = null;
+      createdPlugin?.dispose();
+      setPlugin(null);
     };
   }, []);
 
   // (Re)load receptor + poses whenever inputs change.
   useEffect(() => {
-    const plugin = pluginRef.current;
     if (!plugin) return;
     let cancelled = false;
     async function load() {
@@ -126,7 +131,7 @@ export function MolstarViewer({
     return () => {
       cancelled = true;
     };
-  }, [receptorUrl, poseSdfs, visibleRanks]);
+  }, [plugin, receptorUrl, poseSdfs, visibleRanks]);
 
   return (
     <div className={className} style={{ position: "relative" }}>
