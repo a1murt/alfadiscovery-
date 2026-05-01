@@ -122,13 +122,17 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
       args:
-        NEXT_PUBLIC_API_BASE: ${PUBLIC_API_BASE:-https://alfadiscovery.kz}
+        # Empty / unset — the bundle calls the API as relative `/v1/...`
+        # so it works on whatever hostname the user actually hits
+        # (alfadiscovery.kz, the trycloudflare URL, the LAN IP). Caddy
+        # path-routes /v1/* and /health to the api container.
+        NEXT_PUBLIC_API_BASE: ${PUBLIC_API_BASE-}
     restart: unless-stopped
     depends_on:
       api:
         condition: service_healthy
     environment:
-      NEXT_PUBLIC_API_BASE: ${PUBLIC_API_BASE:-https://alfadiscovery.kz}
+      NEXT_PUBLIC_API_BASE: ${PUBLIC_API_BASE-}
       NODE_ENV: production
     ports:
       - "3010:3000"

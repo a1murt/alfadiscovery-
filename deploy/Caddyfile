@@ -1,48 +1,45 @@
 # Reverse proxy + automatic HTTPS for the AlfaDiscovery / dockbench stack.
 #
-# DNS for alfadiscovery.kz currently resolves to 192.168.124.23 (LAN), and the
-# server's public IP (164.138.46.36) has no port-forward on 80/443 — so Let's
-# Encrypt's HTTP-01 challenge cannot reach us. We use Caddy's local CA via
-# `tls internal`. Cryptographically valid certs, but browsers will warn until
-# the Caddy root CA is trusted on each client device:
+# Two listeners:
 #
-#   docker compose -f docker-compose.prod.yml exec caddy \
-#       cat /data/caddy/pki/authorities/local/root.crt
+#   :80   — plain HTTP. Used by Cloudflare Tunnel (the cloudflared daemon
+#           connects from the host into Cloudflare's edge, edge terminates
+#           TLS with a real public cert, tunnel forwards to us as HTTP).
+#           Also serves any LAN HTTP clients that don't trust the internal
+#           CA. No auto-redirect to HTTPS — that would break the tunnel,
+#           since the redirected URL is alfadiscovery.kz (LAN-only).
 #
-# Install that .crt as a trusted root on user devices (or have the university
-# IT push it via MDM). Once public DNS points at a routable IP and 80/443 are
-# reachable, swap `tls internal` for `tls admin@alfadiscovery.kz` and Caddy
-# will renew real Let's Encrypt certs on its own.
+#   :443  — TLS via Caddy's local CA. Used for direct LAN / VPN access
+#           on https://alfadiscovery.kz/ and https://192.168.124.23/.
+#           Once public DNS + ports allow Let's Encrypt, swap
+#           `tls internal` for `tls admin@alfadiscovery.kz`.
 
 {
-	# Email for ACME / Caddy local CA signing-cert rotation notices.
 	email admin@alfadiscovery.kz
-	# Quiet logs in stdout (json), no admin endpoint exposed externally.
 	admin off
+	# Keep the TLS site, but don't auto-bounce :80 → :443. The tunnel
+	# is :80-only and a redirect to https://alfadiscovery.kz would land
+	# the user on an unroutable LAN IP.
+	auto_https disable_redirects
 }
 
-alfadiscovery.kz, www.alfadiscovery.kz, 192.168.124.23 {
-	# Always use Caddy's internal CA for now — see header note.
-	tls internal
-
+# Shared routing — same handlers on both listeners.
+(routes) {
 	encode zstd gzip
 
-	# Anything under /v1/* belongs to the FastAPI backend. The web app's
-	# lib/api.ts builds URLs like `${API_BASE}/v1/screens/...`, so when we
-	# set NEXT_PUBLIC_API_BASE=https://alfadiscovery.kz the browser hits
-	# this path.
+	# FastAPI backend. The web bundle now uses relative URLs
+	# (`${API_BASE}/v1/...` with empty API_BASE), so /v1/* and /health
+	# from the browser end up here regardless of the hostname used.
 	@api path /v1/* /health
 	handle @api {
 		reverse_proxy api:8000 {
-			# FastAPI honours these to reconstruct the original URL.
 			header_up X-Forwarded-Proto {scheme}
 			header_up X-Forwarded-Host {host}
 			header_up X-Real-IP {remote_host}
 		}
 	}
 
-	# Everything else is the Next.js app (incl. /_next/* asset paths and
-	# RSC fetches).
+	# Everything else is the Next.js app (incl. /_next/* assets).
 	handle {
 		reverse_proxy web:3000 {
 			header_up X-Forwarded-Proto {scheme}
@@ -51,13 +48,19 @@ alfadiscovery.kz, www.alfadiscovery.kz, 192.168.124.23 {
 		}
 	}
 
-	# Sensible default headers. HSTS only kicks in once we have a publicly
-	# trusted cert — leave it off until then so browsers don't pin the
-	# Caddy-internal cert.
 	header {
-		# Mol* WASM + workers need this; safe globally.
 		Cross-Origin-Opener-Policy "same-origin-allow-popups"
-		# Hide Caddy banner.
 		-Server
 	}
+}
+
+# HTTP listener — catches the trycloudflare host header too.
+:80 {
+	import routes
+}
+
+# HTTPS listener — Caddy's internal CA, valid certs for the listed hosts.
+alfadiscovery.kz, www.alfadiscovery.kz, 192.168.124.23 {
+	tls internal
+	import routes
 }
