@@ -1,11 +1,15 @@
 import type { z } from "zod";
 import {
+  diseaseSearchResponseSchema,
+  diseaseTargetsResponseSchema,
   screenCreateResponseSchema,
   screenListResponseSchema,
   screenResultsResponseSchema,
   screenStatusResponseSchema,
   targetDetailSchema,
   targetSearchResponseSchema,
+  type DiseaseSearchResponse,
+  type DiseaseTargetsResponse,
   type ScreenCreateResponse,
   type ScreenListResponse,
   type ScreenResultsResponse,
@@ -118,4 +122,19 @@ export const api = {
 
   exportUrl: (screenId: string, fmt: "csv" | "sdf" | "pdb" | "pdf"): string =>
     `${API_BASE}/v1/screens/${encodeURIComponent(screenId)}/export.${fmt}`,
+
+  searchDiseases: (query: string, limit = 10): Promise<DiseaseSearchResponse> =>
+    request("/v1/diseases/search", diseaseSearchResponseSchema, {
+      method: "POST",
+      body: JSON.stringify({ query, limit }),
+    }),
+
+  getDiseaseTargets: (
+    efoId: string,
+    size = 25,
+  ): Promise<DiseaseTargetsResponse> =>
+    request(
+      `/v1/diseases/${encodeURIComponent(efoId)}/targets?size=${size}`,
+      diseaseTargetsResponseSchema,
+    ),
 };

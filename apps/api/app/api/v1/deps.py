@@ -12,7 +12,13 @@ from collections.abc import AsyncIterator
 import httpx
 from arq import create_pool
 from arq.connections import ArqRedis, RedisSettings
-from clients import AlphaFoldClient, ChEMBLClient, RCSBClient, UniProtClient
+from clients import (
+    AlphaFoldClient,
+    ChEMBLClient,
+    OpenTargetsClient,
+    RCSBClient,
+    UniProtClient,
+)
 
 from ...config import Settings, get_settings
 
@@ -50,6 +56,14 @@ async def chembl_client() -> AsyncIterator[ChEMBLClient]:
 async def rcsb_client() -> AsyncIterator[RCSBClient]:
     async with httpx.AsyncClient(timeout=60.0) as http:
         yield RCSBClient(client=http)
+
+
+async def opentargets_client() -> AsyncIterator[OpenTargetsClient]:
+    async with httpx.AsyncClient(
+        timeout=60.0,
+        headers={"Accept": "application/json"},
+    ) as http:
+        yield OpenTargetsClient(client=http)
 
 
 async def alphafold_client() -> AsyncIterator[AlphaFoldClient]:

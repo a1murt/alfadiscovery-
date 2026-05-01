@@ -140,3 +140,37 @@ export const screenListResponseSchema = z.object({
   screens: z.array(screenSummarySchema),
 });
 export type ScreenListResponse = z.infer<typeof screenListResponseSchema>;
+
+// Disease search via Open Targets ----------------------------------------
+
+export const diseaseSearchHitSchema = z.object({
+  efo_id: z.string(),
+  name: z.string(),
+  description: z.string().nullish(),
+  therapeutic_areas: z.array(z.string()).default([]),
+});
+export type DiseaseSearchHit = z.infer<typeof diseaseSearchHitSchema>;
+
+export const diseaseSearchResponseSchema = z.object({
+  request_id: z.string(),
+  hits: z.array(diseaseSearchHitSchema),
+});
+export type DiseaseSearchResponse = z.infer<typeof diseaseSearchResponseSchema>;
+
+export const diseaseTargetRowSchema = z.object({
+  ensembl_id: z.string(),
+  approved_symbol: z.string(),
+  approved_name: z.string().nullish(),
+  uniprot_accession: z.string().nullish(),
+  score: z.number(),
+});
+export type DiseaseTargetRow = z.infer<typeof diseaseTargetRowSchema>;
+
+export const diseaseTargetsResponseSchema = z.object({
+  request_id: z.string(),
+  efo_id: z.string(),
+  disease_name: z.string().nullish(),
+  total: z.number(),
+  rows: z.array(diseaseTargetRowSchema),
+});
+export type DiseaseTargetsResponse = z.infer<typeof diseaseTargetsResponseSchema>;

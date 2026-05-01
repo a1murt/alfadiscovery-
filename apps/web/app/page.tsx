@@ -16,16 +16,45 @@ export default function Home() {
       <div className="mt-10 w-full">
         <TargetSearch />
       </div>
-      <div className="mt-12 grid gap-4 text-sm text-muted-foreground sm:grid-cols-3">
-        <ExampleCard accession="P00533" gene="EGFR" desc="Kinase, lung cancer" />
-        <ExampleCard accession="P15056" gene="BRAF" desc="Kinase, melanoma" />
-        <ExampleCard accession="P29274" gene="ADORA2A" desc="GPCR, neuroinflammation" />
+      <div className="mt-12 space-y-3">
+        <p className="text-center text-xs uppercase tracking-wide text-muted-foreground">
+          Try a disease
+        </p>
+        <div className="grid gap-3 text-sm text-muted-foreground sm:grid-cols-3">
+          <DiseaseCard
+            efoId="EFO_0000676"
+            name="Psoriasis"
+            desc="Autoimmune skin disease"
+          />
+          <DiseaseCard
+            efoId="MONDO_0005233"
+            name="Non-small-cell lung cancer"
+            desc="Solid tumour, EGFR-driven"
+          />
+          <DiseaseCard
+            efoId="EFO_0000270"
+            name="Asthma"
+            desc="Chronic airway inflammation"
+          />
+        </div>
+        <p className="pt-4 text-center text-xs uppercase tracking-wide text-muted-foreground">
+          …or jump straight to a target
+        </p>
+        <div className="grid gap-3 text-sm text-muted-foreground sm:grid-cols-3">
+          <TargetCard accession="P00533" gene="EGFR" desc="Kinase, lung cancer" />
+          <TargetCard accession="P15056" gene="BRAF" desc="Kinase, melanoma" />
+          <TargetCard
+            accession="P29274"
+            gene="ADORA2A"
+            desc="GPCR, neuroinflammation"
+          />
+        </div>
       </div>
     </section>
   );
 }
 
-function ExampleCard({
+function TargetCard({
   accession,
   gene,
   desc,
@@ -43,6 +72,31 @@ function ExampleCard({
         <span className="font-mono text-sm font-semibold">{accession}</span>
         <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">
           {gene}
+        </span>
+      </div>
+      <p className="mt-1 text-xs">{desc}</p>
+    </a>
+  );
+}
+
+function DiseaseCard({
+  efoId,
+  name,
+  desc,
+}: {
+  efoId: string;
+  name: string;
+  desc: string;
+}) {
+  return (
+    <a
+      href={`/diseases/${efoId}`}
+      className="rounded-lg border bg-card p-4 transition-colors hover:bg-accent"
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="font-medium text-foreground">{name}</span>
+        <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground">
+          {efoId}
         </span>
       </div>
       <p className="mt-1 text-xs">{desc}</p>

@@ -1,3 +1,10 @@
+from .diseases import (
+    DiseaseSearchHit,
+    DiseaseSearchRequest,
+    DiseaseSearchResponse,
+    DiseaseTargetRow,
+    DiseaseTargetsResponse,
+)
 from .screens import (
     CompoundOut,
     ExportFormat,
@@ -15,6 +22,11 @@ from .targets import TargetDetail, TargetSearchHit, TargetSearchRequest, TargetS
 
 __all__ = [
     "CompoundOut",
+    "DiseaseSearchHit",
+    "DiseaseSearchRequest",
+    "DiseaseSearchResponse",
+    "DiseaseTargetRow",
+    "DiseaseTargetsResponse",
     "ExportFormat",
     "PoseOut",
     "ScreenCreateRequest",
