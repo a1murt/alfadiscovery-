@@ -19,6 +19,13 @@
         "CLAUDE_FLOW_MEMORY_BACKEND": "hybrid"
       },
       "autoStart": false
+    },
+    "tooluniverse": {
+      "command": "uvx",
+      "args": ["--refresh", "tooluniverse"],
+      "env": {
+        "PYTHONIOENCODING": "utf-8"
+      }
     }
   }
 }

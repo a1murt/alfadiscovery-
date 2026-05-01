@@ -5,6 +5,7 @@ from __future__ import annotations
 import enum
 import uuid
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -70,6 +71,10 @@ class CompoundOut(BaseModel):
     pains_flags: list[str] = Field(default_factory=list)
     known_ic50_nm: float | None = None
     known_source: str | None = None
+    # Raw ToolUniverse / ADMET-AI predictions cached on the compound row.
+    # ``None`` means validation hasn't run yet (or failed for this compound);
+    # the UI shows a `—` rather than fabricating a value.
+    validation: dict[str, Any] | None = None
 
 
 class PoseOut(BaseModel):

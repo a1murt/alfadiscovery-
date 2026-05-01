@@ -9,6 +9,7 @@ const STEPS: { id: ScreenStatus; label: string }[] = [
   { id: "prepping", label: "Preparing ligands" },
   { id: "docking", label: "Docking (DiffDock-L)" },
   { id: "rescoring", label: "Rescoring (GNINA)" },
+  { id: "validating", label: "Validating (ToolUniverse ADMET)" },
   { id: "done", label: "Done" },
 ];
 

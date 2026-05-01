@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { AdmetBadge } from "@/components/admet-summary";
 import type { ResultRow } from "@/lib/schemas";
 
 type SortKey =
@@ -146,6 +147,7 @@ export function ResultsTable({ rows }: { rows: ResultRow[] }) {
                   onClick={() => toggleSort("ic50")}
                   align="right"
                 />
+                <TableHead>ADMET</TableHead>
                 <TableHead>Links</TableHead>
               </TableRow>
             </TableHeader>
@@ -197,6 +199,9 @@ export function ResultsTable({ rows }: { rows: ResultRow[] }) {
                     {fmt(row.compound.known_ic50_nm, 1)}
                   </TableCell>
                   <TableCell>
+                    <AdmetBadge validation={row.compound.validation} />
+                  </TableCell>
+                  <TableCell>
                     <a
                       href={`https://www.ebi.ac.uk/chembl/compound_report_card/${row.compound.chembl_id}`}
                       target="_blank"
@@ -211,7 +216,7 @@ export function ResultsTable({ rows }: { rows: ResultRow[] }) {
               {sorted.length === 0 && (
                 <TableRow>
                   <TableCell
-                    colSpan={9}
+                    colSpan={10}
                     className="text-center text-sm text-muted-foreground"
                   >
                     No compounds match the active filters.

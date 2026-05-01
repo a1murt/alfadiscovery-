@@ -65,6 +65,10 @@ class Settings(BaseSettings):
     # When True, the screens worker dispatches Modal calls. When False (tests,
     # offline dev), the worker reads from a local fixture instead.
     enable_modal_dispatch: bool = Field(default=True, alias="ENABLE_MODAL_DISPATCH")
+    # When True, the screens worker runs ToolUniverse / ADMET-AI validation
+    # on every compound after rescoring. Costs a few seconds per compound
+    # the first time it's seen (cached on compounds.validation_json after).
+    enable_validation: bool = Field(default=True, alias="ENABLE_VALIDATION")
 
 
 @lru_cache(maxsize=1)

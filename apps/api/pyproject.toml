@@ -23,6 +23,10 @@ dependencies = [
     "pillow>=11.0.0",
     "chem",
     "clients",
+    # ADMET / drug-likeness validation via mims-harvard/ToolUniverse.
+    # Heavy import (loads tool catalog on init), so the worker only
+    # imports inside the validation function — keeps API boot fast.
+    "tooluniverse>=0.5.0",
 ]
 
 [tool.uv.sources]

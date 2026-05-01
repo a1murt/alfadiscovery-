@@ -13,6 +13,7 @@ export const screenStatusSchema = z.enum([
   "prepping",
   "docking",
   "rescoring",
+  "validating",
   "done",
   "failed",
 ]);
@@ -96,6 +97,11 @@ export const compoundOutSchema = z.object({
   pains_flags: z.array(z.string()).default([]),
   known_ic50_nm: z.number().nullish(),
   known_source: z.string().nullish(),
+  // Free-form ToolUniverse / ADMET payload — shape depends on the tools
+  // that ran. We render it through a dedicated component (admet-summary)
+  // and keep the schema permissive so adding a new tool on the backend
+  // doesn't break frontend validation.
+  validation: z.record(z.string(), z.unknown()).nullish(),
 });
 export type CompoundOut = z.infer<typeof compoundOutSchema>;
 

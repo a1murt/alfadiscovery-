@@ -50,6 +50,12 @@ class ScreenStatus(str, enum.Enum):
     prepping = "prepping"
     docking = "docking"
     rescoring = "rescoring"
+    # Post-rescoring ADMET / drug-likeness check via ToolUniverse. Always
+    # transitional — the pipeline either reaches `done` after it finishes
+    # or `failed` on a fatal error. Validation failures alone (missing
+    # ADMET predictions for individual compounds) are non-fatal and don't
+    # block the transition.
+    validating = "validating"
     done = "done"
     failed = "failed"
 
@@ -113,6 +119,19 @@ class Compound(Base):
     lipinski_pass: Mapped[bool | None] = mapped_column(Boolean)
     pains_flags: Mapped[list[str] | None] = mapped_column(JSON, default=list)
     descriptors: Mapped[dict | None] = mapped_column(JSON, default=dict)
+    # ToolUniverse / ADMET-AI predictions cached per (canonical SMILES). The
+    # column is populated by the screen worker's post-rescoring validation
+    # phase and read back into the results UI. Shape:
+    #   {
+    #     "physchem": {<from ADMETAI_predict_physicochemical_properties>},
+    #     "toxicity": {<from ADMETAI_predict_toxicity>},
+    #     "tool_universe_version": "x.y.z",
+    #     "computed_at": "2026-04-30T19:54:23Z",
+    #   }
+    # Null means validation hasn't been attempted yet (fresh compounds in
+    # screens that finished before this column existed, or any run with
+    # ENABLE_VALIDATION=false).
+    validation_json: Mapped[dict | None] = mapped_column(JSON, default=None)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )

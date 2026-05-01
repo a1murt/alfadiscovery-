@@ -455,7 +455,54 @@ async def run_screen(ctx: dict[str, Any], screen_id_str: str) -> dict[str, Any]:
             progress_patch={"cache_hits": len(cache_hits)},
         )
 
-    # ------- Phase 6: done -------------------------------------------------
+    # ------- Phase 6: validating (ToolUniverse / ADMET) ----------------------
+    # Best-effort. We persist whatever we get and never block the screen
+    # transition to `done` on validation failures — the user has docked
+    # results either way and ADMET is decoration, not gate.
+    validated_count = 0
+    if settings.enable_validation and prepped:
+        try:
+            async with factory() as session:
+                await update_progress(
+                    session, screen_id=screen_id, status=ScreenStatus.validating
+                )
+
+            from ..services.validation import validate_smiles_batch
+            from ..services.screens import upsert_compound_validation
+
+            # Skip compounds that already have a cached prediction. ADMET
+            # depends only on canonical SMILES, so a hit reused across
+            # screens stays validated.
+            need_validation = [
+                hit["smiles"]
+                for hit in prepped
+                if hit["smiles"] not in await _already_validated(factory, prepped)
+            ]
+            log.info(
+                "validation.start",
+                screen_id=str(screen_id),
+                to_validate=len(need_validation),
+                cached=len(prepped) - len(need_validation),
+            )
+            results = await validate_smiles_batch(need_validation)
+
+            async with factory() as session:
+                for hit in prepped:
+                    payload = results.get(hit["smiles"])
+                    if not payload:
+                        continue
+                    await upsert_compound_validation(
+                        session,
+                        chembl_id=hit["chembl_id"],
+                        validation=payload,
+                    )
+                    validated_count += 1
+                await session.commit()
+        except Exception as exc:  # noqa: BLE001
+            # Catch-all: validation must never sink the pipeline. Log + move on.
+            log.warning("validation.failed", screen_id=str(screen_id), error=str(exc))
+
+    # ------- Phase 7: done -------------------------------------------------
     async with factory() as session:
         await update_progress(
             session, screen_id=screen_id,
@@ -469,8 +516,32 @@ async def run_screen(ctx: dict[str, Any], screen_id_str: str) -> dict[str, Any]:
         compounds=len(prepped),
         cache_hits=len(cache_hits),
         docked=len(docked),
+        validated=validated_count,
     )
-    return {"ok": True, "compounds": len(prepped), "docked": len(docked)}
+    return {
+        "ok": True,
+        "compounds": len(prepped),
+        "docked": len(docked),
+        "validated": validated_count,
+    }
+
+
+async def _already_validated(factory, prepped: list[dict[str, Any]]) -> set[str]:
+    """SMILES we already have a cached validation for, so we can skip them."""
+    if not prepped:
+        return set()
+    smiles_set = {p["smiles"] for p in prepped}
+    from sqlalchemy import select
+
+    from ..db import Compound
+
+    async with factory() as session:
+        rows = await session.execute(
+            select(Compound.canonical_smiles, Compound.validation_json).where(
+                Compound.canonical_smiles.in_(smiles_set)
+            )
+        )
+        return {s for s, v in rows.all() if v}
 
 
 # Suppress unused warnings for symbols imported for re-export only.

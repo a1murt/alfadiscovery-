@@ -134,6 +134,7 @@ async def fetch_results(
                     pains_flags=list(compound.pains_flags or []),
                     known_ic50_nm=sc.known_ic50_nm if sc else None,
                     known_source=sc.known_source if sc else None,
+                    validation=compound.validation_json,
                 ),
                 top_pose=_pose_to_out(top, include_inline=include_inline_sdf),
                 additional_poses=[
@@ -190,6 +191,23 @@ async def upsert_compound(
     existing.pains_flags = list(pains_flags)
     existing.descriptors = descriptors or {}
     return existing
+
+
+async def upsert_compound_validation(
+    session: AsyncSession,
+    *,
+    chembl_id: str,
+    validation: dict[str, Any],
+) -> None:
+    """Set the ToolUniverse / ADMET payload on an existing Compound row.
+
+    No-op if the compound row hasn't been written yet (shouldn't happen —
+    upsert_compound runs in the prepping phase before validation).
+    """
+    compound = await session.get(Compound, chembl_id)
+    if compound is None:
+        return
+    compound.validation_json = validation
 
 
 async def link_screen_compound(
