@@ -37,53 +37,73 @@ _universe_cache: Any = None
 
 
 def _get_universe() -> Any:
-    """Singleton ToolUniverse instance — first call may take a few seconds
-    while the tool catalog loads."""
+    """Singleton ToolUniverse instance with only the tools we need loaded.
+
+    First call takes a few seconds while the tool registry loads; subsequent
+    calls return the cached instance.
+    """
     global _universe_cache
     if _universe_cache is not None:
         return _universe_cache
     # Local import: tooluniverse is heavy and only the worker needs it.
     from tooluniverse import ToolUniverse  # type: ignore[import-not-found]
 
-    _universe_cache = ToolUniverse()
-    # Limit to the tools we actually call; cuts memory / boot time. If the
-    # SDK doesn't expose `load_tools`, this is a no-op and the full catalog
-    # stays — that still works, just slower.
+    tu = ToolUniverse()
+    # ``include_tools`` was renamed at some point — try the current name and
+    # fall back to the older one if running against an older release.
     tool_names = [name for _, name in DEFAULT_TOOLS]
-    if hasattr(_universe_cache, "load_tools"):
+    loaded = False
+    for kw in ("include_tools", "tool_names"):
         try:
-            _universe_cache.load_tools(tool_names=tool_names)
+            tu.load_tools(**{kw: tool_names})
+            loaded = True
+            break
+        except TypeError:
+            continue
         except Exception as exc:  # noqa: BLE001
-            log.warning("tooluniverse_selective_load_failed", error=str(exc))
+            log.warning(
+                "tooluniverse_selective_load_failed", kwarg=kw, error=str(exc)
+            )
+    if not loaded:
+        # Fall back to whole-catalog load — slower but functional.
+        try:
+            tu.load_tools()
+        except Exception as exc:  # noqa: BLE001
+            log.warning("tooluniverse_full_load_failed", error=str(exc))
+    _universe_cache = tu
     return _universe_cache
 
 
 def _run_one(tool_name: str, smiles: str) -> dict[str, Any] | None:
-    """Invoke a single ToolUniverse tool. Tries the two documented call
-    shapes (``run_tool(name, args)`` and ``get_tool(name).run(...)``) since
-    the upstream API has shifted between minor versions."""
+    """Invoke a single ToolUniverse tool via ``run_one_function``.
+
+    The SDK exposes a JSON-RPC-flavoured surface: pass a function-call
+    object ``{"name": "...", "arguments": {...}}`` and get back a dict
+    with ``status`` plus the tool's payload (or an ``error`` key when the
+    tool itself failed — e.g. missing optional deps, bad SMILES).
+    """
     tu = _get_universe()
-    last_err: Exception | None = None
-    for shape in ("run_tool", "get_tool"):
-        try:
-            if shape == "run_tool" and hasattr(tu, "run_tool"):
-                return tu.run_tool(tool_name, {"smiles": smiles})  # type: ignore[no-any-return]
-            if shape == "get_tool" and hasattr(tu, "get_tool"):
-                tool = tu.get_tool(tool_name)
-                if tool is None:
-                    raise RuntimeError(f"tool not found: {tool_name}")
-                if hasattr(tool, "run"):
-                    return tool.run(smiles=smiles)  # type: ignore[no-any-return]
-                return tool(smiles=smiles)  # type: ignore[no-any-return]
-        except Exception as exc:  # noqa: BLE001
-            last_err = exc
-    log.warning(
-        "tooluniverse_tool_failed",
-        tool=tool_name,
-        smiles=smiles[:60],
-        error=str(last_err) if last_err else "no_call_shape",
-    )
-    return None
+    fcall = {"name": tool_name, "arguments": {"smiles": smiles}}
+    try:
+        result = tu.run_one_function(fcall, validate=False)
+    except Exception as exc:  # noqa: BLE001
+        log.warning(
+            "tooluniverse_tool_crashed",
+            tool=tool_name,
+            smiles=smiles[:60],
+            error=str(exc),
+        )
+        return None
+
+    if isinstance(result, dict) and result.get("status") == "error":
+        log.warning(
+            "tooluniverse_tool_failed",
+            tool=tool_name,
+            smiles=smiles[:60],
+            error=str(result.get("error"))[:300],
+        )
+        return None
+    return result if isinstance(result, dict) else {"value": result}
 
 
 def _validate_one(
