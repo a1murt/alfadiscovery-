@@ -1,0 +1,63 @@
+# Reverse proxy + automatic HTTPS for the AlfaDiscovery / dockbench stack.
+#
+# DNS for alfadiscovery.kz currently resolves to 192.168.124.23 (LAN), and the
+# server's public IP (164.138.46.36) has no port-forward on 80/443 — so Let's
+# Encrypt's HTTP-01 challenge cannot reach us. We use Caddy's local CA via
+# `tls internal`. Cryptographically valid certs, but browsers will warn until
+# the Caddy root CA is trusted on each client device:
+#
+#   docker compose -f docker-compose.prod.yml exec caddy \
+#       cat /data/caddy/pki/authorities/local/root.crt
+#
+# Install that .crt as a trusted root on user devices (or have the university
+# IT push it via MDM). Once public DNS points at a routable IP and 80/443 are
+# reachable, swap `tls internal` for `tls admin@alfadiscovery.kz` and Caddy
+# will renew real Let's Encrypt certs on its own.
+
+{
+	# Email for ACME / Caddy local CA signing-cert rotation notices.
+	email admin@alfadiscovery.kz
+	# Quiet logs in stdout (json), no admin endpoint exposed externally.
+	admin off
+}
+
+alfadiscovery.kz, www.alfadiscovery.kz, 192.168.124.23 {
+	# Always use Caddy's internal CA for now — see header note.
+	tls internal
+
+	encode zstd gzip
+
+	# Anything under /v1/* belongs to the FastAPI backend. The web app's
+	# lib/api.ts builds URLs like `${API_BASE}/v1/screens/...`, so when we
+	# set NEXT_PUBLIC_API_BASE=https://alfadiscovery.kz the browser hits
+	# this path.
+	@api path /v1/* /health
+	handle @api {
+		reverse_proxy api:8000 {
+			# FastAPI honours these to reconstruct the original URL.
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-Host {host}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	# Everything else is the Next.js app (incl. /_next/* asset paths and
+	# RSC fetches).
+	handle {
+		reverse_proxy web:3000 {
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-Host {host}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	# Sensible default headers. HSTS only kicks in once we have a publicly
+	# trusted cert — leave it off until then so browsers don't pin the
+	# Caddy-internal cert.
+	header {
+		# Mol* WASM + workers need this; safe globally.
+		Cross-Origin-Opener-Policy "same-origin-allow-popups"
+		# Hide Caddy banner.
+		-Server
+	}
+}

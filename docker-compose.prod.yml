@@ -10,9 +10,10 @@
 #   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 #   docker compose -f docker-compose.prod.yml --env-file .env.prod logs -f api
 #
-# Ports map to the host as 3010 (web) / 8010 (api) / 9011 (minio console) so
-# we don't collide with anything else on the box. Postgres/Redis stay on the
-# internal docker network.
+# Caddy fronts the public domain on host 80/443 and reverse-proxies into web
+# (Next.js) and api (FastAPI). Web/api stay published on 3010/8010 too for
+# direct LAN access while we're bootstrapping. Postgres/Redis stay on the
+# internal docker network. MinIO console stays on loopback.
 
 services:
   postgres:
@@ -77,7 +78,7 @@ services:
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin}
       S3_BUCKET: ${S3_BUCKET:-dockbench}
-      CORS_ORIGINS: ${CORS_ORIGINS:-["http://192.168.124.23:3010"]}
+      CORS_ORIGINS: ${CORS_ORIGINS:-["https://alfadiscovery.kz","https://www.alfadiscovery.kz","http://192.168.124.23:3010"]}
       ENABLE_MODAL_DISPATCH: ${ENABLE_MODAL_DISPATCH:-false}
       MODAL_TOKEN_ID: ${MODAL_TOKEN_ID:-}
       MODAL_TOKEN_SECRET: ${MODAL_TOKEN_SECRET:-}
@@ -121,18 +122,35 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
       args:
-        NEXT_PUBLIC_API_BASE: ${PUBLIC_API_BASE:-http://192.168.124.23:8010}
+        NEXT_PUBLIC_API_BASE: ${PUBLIC_API_BASE:-https://alfadiscovery.kz}
     restart: unless-stopped
     depends_on:
       api:
         condition: service_healthy
     environment:
-      NEXT_PUBLIC_API_BASE: ${PUBLIC_API_BASE:-http://192.168.124.23:8010}
+      NEXT_PUBLIC_API_BASE: ${PUBLIC_API_BASE:-https://alfadiscovery.kz}
       NODE_ENV: production
     ports:
       - "3010:3000"
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    depends_on:
+      - api
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
 
 volumes:
   postgres_data:
   redis_data:
   minio_data:
+  caddy_data:
+  caddy_config:
