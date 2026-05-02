@@ -527,7 +527,14 @@ async def run_screen(ctx: dict[str, Any], screen_id_str: str) -> dict[str, Any]:
 
 
 async def _already_validated(factory, prepped: list[dict[str, Any]]) -> set[str]:
-    """SMILES we already have a cached validation for, so we can skip them."""
+    """SMILES we already have a cached validation for, so we can skip them.
+
+    A payload counts as cached only when it contains at least one of the
+    real ADMET sub-trees (``physchem`` or ``toxicity``). Earlier runs
+    persisted skeleton payloads (just timing + version metadata) when the
+    underlying tools failed; we don't want those to short-circuit a fresh
+    attempt now that admet-ai is wired in.
+    """
     if not prepped:
         return set()
     smiles_set = {p["smiles"] for p in prepped}
@@ -541,7 +548,13 @@ async def _already_validated(factory, prepped: list[dict[str, Any]]) -> set[str]
                 Compound.canonical_smiles.in_(smiles_set)
             )
         )
-        return {s for s, v in rows.all() if v}
+        out: set[str] = set()
+        for smiles, payload in rows.all():
+            if isinstance(payload, dict) and any(
+                k in payload for k in ("physchem", "toxicity")
+            ):
+                out.add(smiles)
+        return out
 
 
 # Suppress unused warnings for symbols imported for re-export only.
