@@ -1,16 +1,19 @@
-"""ADMET / drug-likeness validation via mims-harvard/ToolUniverse.
+"""ADMET / drug-likeness validation.
 
-Two thin layers:
+Two surfaces:
 
-* :func:`validate_smiles_batch` — runs the configured ToolUniverse tools on
-  a list of SMILES in a worker thread and returns one dict per SMILES.
-  Used by the screen worker after rescoring.
-* :func:`run_tool` — direct passthrough for ad-hoc tool invocations the
-  rest of the codebase (or unit tests) might want.
+* :func:`validate_smiles_batch` — runs ADMET-AI on a list of SMILES and
+  returns one ``{physchem, toxicity, ...}`` dict per SMILES. Used by the
+  screen worker after rescoring.
+* :func:`run_tool` — direct passthrough for ad-hoc tool invocations
+  through ToolUniverse, kept around for tests and interactive use.
 
-ToolUniverse imports are lazy: the catalog load is heavy (loads
-configurations for 1000+ tools), so we don't pay it on API boot, only
-when a screen actually reaches the validating phase.
+We call admet-ai directly here rather than going through ToolUniverse's
+ADMETAI_* tools — ToolUniverse 1.1.x ships a glue layer that's
+incompatible with admet-ai 2.x ("pop from empty list"), and we already
+have admet-ai installed natively. ToolUniverse stays useful as the MCP
+server registered in `.mcp.json`, where Claude Code (or any other MCP
+client) can use it interactively for the other 1000+ tools.
 """
 
 from __future__ import annotations
@@ -24,107 +27,112 @@ import structlog
 
 log = structlog.get_logger(__name__)
 
-# Default tools to run on every compound. Both take ``smiles`` (single
-# string) and return a dict of predictions. Order doesn't matter — they're
-# combined under different keys.
-DEFAULT_TOOLS = (
-    ("physchem", "ADMETAI_predict_physicochemical_properties"),
-    ("toxicity", "ADMETAI_predict_toxicity"),
-)
+
+# ADMET-AI returns a flat dict with both physchem and tox keys mixed
+# together. We split them into named sub-trees so the UI can read each
+# group cheaply and so the persisted JSON doesn't bury intent.
+_PHYSCHEM_KEYS = {
+    "molecular_weight",
+    "logP",
+    "hydrogen_bond_acceptors",
+    "hydrogen_bond_donors",
+    "Lipinski",
+    "QED",
+    "stereo_centers",
+    "tpsa",
+}
+_TOX_KEYS = {
+    "AMES",
+    "Carcinogens_Lagunin",
+    "ClinTox",
+    "DILI",
+    "LD50_Zhu",
+    "Skin_Reaction",
+    "hERG",
+    "NR-AR",
+    "NR-AR-LBD",
+    "NR-AhR",
+    "NR-Aromatase",
+    "NR-ER",
+    "NR-ER-LBD",
+    "NR-PPAR-gamma",
+    "SR-ARE",
+    "SR-ATAD5",
+    "SR-HSE",
+    "SR-MMP",
+    "SR-p53",
+    "PAINS_alert",
+    "BRENK_alert",
+    "NIH_alert",
+}
 
 
-_universe_cache: Any = None
+_admet_model: Any = None
+_admet_lock = asyncio.Lock()
 
 
-def _get_universe() -> Any:
-    """Singleton ToolUniverse instance with only the tools we need loaded.
+def _get_admet_model() -> Any:
+    """Singleton ADMETModel — first init loads ~50MB of CHEMprop weights."""
+    global _admet_model
+    if _admet_model is not None:
+        return _admet_model
+    from admet_ai import ADMETModel  # type: ignore[import-not-found]
 
-    First call takes a few seconds while the tool registry loads; subsequent
-    calls return the cached instance.
+    _admet_model = ADMETModel()
+    return _admet_model
+
+
+def _split_predictions(raw: dict[str, Any]) -> dict[str, Any]:
+    """Group admet-ai's flat prediction dict into ``{physchem, toxicity, other}``.
+
+    Each value is kept as the model returned it (raw float). Percentile
+    twins (``*_drugbank_approved_percentile``) are stored under ``other``
+    so the UI's tooltip can show them on demand without cluttering the
+    main two trees.
     """
-    global _universe_cache
-    if _universe_cache is not None:
-        return _universe_cache
-    # Local import: tooluniverse is heavy and only the worker needs it.
-    from tooluniverse import ToolUniverse  # type: ignore[import-not-found]
-
-    tu = ToolUniverse()
-    # ``include_tools`` was renamed at some point — try the current name and
-    # fall back to the older one if running against an older release.
-    tool_names = [name for _, name in DEFAULT_TOOLS]
-    loaded = False
-    for kw in ("include_tools", "tool_names"):
-        try:
-            tu.load_tools(**{kw: tool_names})
-            loaded = True
-            break
-        except TypeError:
+    physchem: dict[str, Any] = {}
+    tox: dict[str, Any] = {}
+    other: dict[str, Any] = {}
+    for k, v in raw.items():
+        if k.endswith("_drugbank_approved_percentile"):
+            other[k] = v
             continue
-        except Exception as exc:  # noqa: BLE001
-            log.warning(
-                "tooluniverse_selective_load_failed", kwarg=kw, error=str(exc)
-            )
-    if not loaded:
-        # Fall back to whole-catalog load — slower but functional.
-        try:
-            tu.load_tools()
-        except Exception as exc:  # noqa: BLE001
-            log.warning("tooluniverse_full_load_failed", error=str(exc))
-    _universe_cache = tu
-    return _universe_cache
+        if k in _PHYSCHEM_KEYS:
+            physchem[k] = v
+        elif k in _TOX_KEYS:
+            tox[k] = v
+        else:
+            other[k] = v
+    return {"physchem": physchem, "toxicity": tox, "other": other}
 
 
-def _run_one(tool_name: str, smiles: str) -> dict[str, Any] | None:
-    """Invoke a single ToolUniverse tool via ``run_one_function``.
-
-    The SDK exposes a JSON-RPC-flavoured surface: pass a function-call
-    object ``{"name": "...", "arguments": {...}}`` and get back a dict
-    with ``status`` plus the tool's payload (or an ``error`` key when the
-    tool itself failed — e.g. missing optional deps, bad SMILES).
-    """
-    tu = _get_universe()
-    fcall = {"name": tool_name, "arguments": {"smiles": smiles}}
-    try:
-        result = tu.run_one_function(fcall, validate=False)
-    except Exception as exc:  # noqa: BLE001
-        log.warning(
-            "tooluniverse_tool_crashed",
-            tool=tool_name,
-            smiles=smiles[:60],
-            error=str(exc),
-        )
-        return None
-
-    if isinstance(result, dict) and result.get("status") == "error":
-        log.warning(
-            "tooluniverse_tool_failed",
-            tool=tool_name,
-            smiles=smiles[:60],
-            error=str(result.get("error"))[:300],
-        )
-        return None
-    return result if isinstance(result, dict) else {"value": result}
-
-
-def _validate_one(
-    smiles: str, tools: tuple[tuple[str, str], ...]
-) -> dict[str, Any]:
-    """Run every configured tool against one SMILES, collecting their
-    outputs into a single dict (with timing + version metadata)."""
+def _validate_one(smiles: str) -> dict[str, Any]:
+    """Run admet-ai on one SMILES and wrap the output."""
     started = time.monotonic()
     out: dict[str, Any] = {
         "computed_at": datetime.now(UTC).isoformat(),
     }
     try:
-        import tooluniverse  # type: ignore[import-not-found]
+        import admet_ai  # type: ignore[import-not-found]
 
-        out["tool_universe_version"] = getattr(tooluniverse, "__version__", "unknown")
+        out["admet_ai_version"] = getattr(admet_ai, "__version__", "unknown")
     except Exception:  # noqa: BLE001
-        out["tool_universe_version"] = "unknown"
-    for key, tool_name in tools:
-        result = _run_one(tool_name, smiles)
-        if result is not None:
-            out[key] = result
+        out["admet_ai_version"] = "unknown"
+
+    try:
+        model = _get_admet_model()
+        raw = model.predict(smiles=smiles)
+        if hasattr(raw, "to_dict"):
+            # DataFrame fallback — happens when admet-ai is given a list.
+            raw = raw.to_dict()
+        if isinstance(raw, dict):
+            out.update(_split_predictions(raw))
+        else:
+            out["raw"] = str(raw)[:500]
+    except Exception as exc:  # noqa: BLE001
+        log.warning(
+            "admet_predict_failed", smiles=smiles[:60], error=str(exc)[:200]
+        )
     out["elapsed_seconds"] = round(time.monotonic() - started, 2)
     return out
 
@@ -132,14 +140,14 @@ def _validate_one(
 async def validate_smiles_batch(
     smiles_list: list[str],
     *,
-    tools: tuple[tuple[str, str], ...] = DEFAULT_TOOLS,
-    concurrency: int = 4,
+    concurrency: int = 1,
 ) -> dict[str, dict[str, Any]]:
-    """Validate every SMILES in the list, returning ``{smiles: validation}``.
+    """Validate every SMILES, returning ``{smiles: validation_payload}``.
 
-    Failed SMILES (e.g. parse error inside a tool) get an empty dict rather
-    than being omitted, so the caller can persist a sentinel and not retry
-    the same compound on every screen.
+    Concurrency defaults to 1 because admet-ai's predict path serializes
+    on a Lightning trainer; running multiple in parallel mostly fights
+    over the GIL plus a global progress bar. The thread-pool wrapper still
+    keeps the asyncio loop free.
     """
     if not smiles_list:
         return {}
@@ -150,9 +158,7 @@ async def validate_smiles_batch(
     async def _one(s: str) -> None:
         async with sem:
             try:
-                # Tool calls are synchronous CPU work / blocking HTTP — push
-                # to a thread so we don't stall the event loop.
-                results[s] = await asyncio.to_thread(_validate_one, s, tools)
+                results[s] = await asyncio.to_thread(_validate_one, s)
             except Exception as exc:  # noqa: BLE001
                 log.warning("validation_smiles_failed", smiles=s[:60], error=str(exc))
                 results[s] = {}
@@ -162,6 +168,27 @@ async def validate_smiles_batch(
 
 
 async def run_tool(name: str, smiles: str) -> dict[str, Any] | None:
-    """One-off invocation of a named ToolUniverse tool. Used by tests and
-    by ad-hoc code that wants a single prediction without batching."""
-    return await asyncio.to_thread(_run_one, name, smiles)
+    """Best-effort call into ToolUniverse for ad-hoc invocations.
+
+    Used by tests and any future code path that wants a non-ADMET tool.
+    Returns ``None`` if the call fails for any reason.
+    """
+
+    def _call() -> dict[str, Any] | None:
+        try:
+            from tooluniverse import ToolUniverse  # type: ignore[import-not-found]
+
+            tu = ToolUniverse()
+            tu.load_tools(include_tools=[name])
+            res = tu.run_one_function(
+                {"name": name, "arguments": {"smiles": smiles}}, validate=False
+            )
+            if isinstance(res, dict) and res.get("status") == "error":
+                log.warning("tooluniverse_tool_failed", tool=name, error=str(res.get("error"))[:200])
+                return None
+            return res if isinstance(res, dict) else {"value": res}
+        except Exception as exc:  # noqa: BLE001
+            log.warning("tooluniverse_call_crashed", tool=name, error=str(exc)[:200])
+            return None
+
+    return await asyncio.to_thread(_call)
