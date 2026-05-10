@@ -6,9 +6,16 @@ import { Download, FileText } from "lucide-react";
 
 import { api, API_BASE, ApiError } from "@/lib/api";
 import type { ResultRow, ScreenStatus } from "@/lib/schemas";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { ProgressStepper } from "@/components/progress-stepper";
 import { ResultsTable } from "@/components/results-table";
 import { MolstarViewer } from "@/components/molstar-viewer-loader";
@@ -54,9 +61,10 @@ export function ScreenView({ screenId }: { screenId: string }) {
     <div className="space-y-6">
       <header className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">
             Screen against{" "}
             <span className="font-mono">{screen.uniprot_accession}</span>
+            <ScreenModeBadge mode={screen.progress?.screen_mode ?? null} />
           </h1>
           <p className="text-xs text-muted-foreground">
             {screen.selected_structure_id ? (
@@ -97,6 +105,41 @@ export function ScreenView({ screenId }: { screenId: string }) {
       )}
     </div>
   );
+}
+
+function ScreenModeBadge({ mode }: { mode: string | null }) {
+  if (!mode) return null;
+  // "drug_repurposing_fda" — fired when the target had no ChEMBL bioactivity
+  // records. The pipeline screened FDA-approved drugs against the structure
+  // instead, so the result is a repurposing candidate list, not affinity-
+  // ranked actives. UI distinguishes them so users don't read FDA hits as
+  // "the most potent compounds for this target".
+  if (mode === "drug_repurposing_fda") {
+    return (
+      <TooltipProvider delayDuration={150}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Badge variant="secondary" className="cursor-help text-xs font-normal">
+              Drug repurposing
+            </Badge>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-xs">
+            No ChEMBL bioactivity data for this target — screened the FDA-
+            approved drug library against the structure instead. Hits are
+            existing approved drugs that may bind, not affinity-ranked actives.
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    );
+  }
+  if (mode === "known_actives") {
+    return (
+      <Badge variant="outline" className="text-xs font-normal">
+        Known actives
+      </Badge>
+    );
+  }
+  return null;
 }
 
 function ProgressMetrics({

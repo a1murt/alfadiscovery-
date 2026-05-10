@@ -44,6 +44,10 @@ class ScreenProgress(BaseModel):
     compounds_passed_filters: int = 0
     cache_hits: int = 0
     eta_seconds: int | None = None
+    # "known_actives" (default; ChEMBL bioactivity records exist for this target)
+    # or "drug_repurposing_fda" (target had no ChEMBL data; FDA-approved drugs
+    # were screened against it instead). Surfaces the regime in the UI badge.
+    screen_mode: str | None = None
 
 
 class ScreenStatusResponse(BaseModel):
