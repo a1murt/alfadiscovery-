@@ -23,7 +23,7 @@ class ScreenCreateRequest(BaseModel):
 
     uniprot_accession: str = Field(min_length=1, max_length=16)
     selected_structure_id: str | None = Field(default=None, max_length=16)
-    max_compounds: int = Field(default=50, ge=10, le=200)
+    max_compounds: int = Field(default=100, ge=10, le=200)
     # Free-form overrides — schema kept loose since pipeline knobs evolve quickly.
     config: dict | None = None
 

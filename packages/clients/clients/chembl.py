@@ -211,3 +211,40 @@ class ChEMBLClient:
     async def get_molecule(self, chembl_id: str) -> Molecule:
         resp = await self._get(f"/molecule/{chembl_id}.json")
         return _parse_molecule(resp.json())
+
+    async def get_approved_drugs(self, limit: int = 200) -> list[Molecule]:
+        """FDA-approved (or equivalent regulator) drugs with SMILES.
+
+        Drives the de-novo / drug-repurposing fallback in ``run_screen`` for
+        targets without ChEMBL bioactivity data. Filters by ``max_phase=4``;
+        skips entries without canonical SMILES.
+        """
+        out: list[Molecule] = []
+        page_size = min(limit, 200)
+        path: str | None = "/molecule.json"
+        params: dict[str, Any] | None = {
+            "max_phase": 4,
+            "molecule_structures__canonical_smiles__isnull": "false",
+            "limit": page_size,
+        }
+        while path and len(out) < limit:
+            resp = await self._get(path, params)
+            data = resp.json()
+            for raw in data.get("molecules", []) or []:
+                mol = _parse_molecule(raw)
+                if not mol.canonical_smiles:
+                    continue
+                out.append(mol)
+                if len(out) >= limit:
+                    break
+            next_url = (data.get("page_meta") or {}).get("next")
+            if next_url and len(out) < limit:
+                path = (
+                    next_url[len(_CHEMBL_PATH_PREFIX):]
+                    if next_url.startswith(_CHEMBL_PATH_PREFIX)
+                    else next_url
+                )
+                params = None
+            else:
+                path = None
+        return out

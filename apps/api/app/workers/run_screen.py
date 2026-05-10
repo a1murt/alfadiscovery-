@@ -109,6 +109,38 @@ async def _fetch_bioactivities(
     return sorted_hits[:max_compounds]
 
 
+async def _fetch_fda_repurposing_set(max_compounds: int) -> list[dict[str, Any]]:
+    """Drug-repurposing fallback: FDA-approved drugs from ChEMBL (max_phase=4).
+
+    Used when the target has no ChEMBL activity records — instead of failing,
+    we screen the approved-drug library against the structure. Resulting hits
+    are interpretable repurposing candidates rather than novel chemistry.
+
+    Returns the same dict shape as :func:`_fetch_bioactivities` so the rest
+    of the pipeline doesn't need to branch. ``ic50_nm`` is None (we have no
+    measured affinity for this target) and ``source`` is "FDA-approved".
+    """
+    async with ChEMBLClient() as client:
+        drugs = await client.get_approved_drugs(limit=max_compounds)
+
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for d in drugs:
+        if not d.canonical_smiles or d.canonical_smiles in seen:
+            continue
+        seen.add(d.canonical_smiles)
+        out.append(
+            {
+                "chembl_id": d.chembl_id,
+                "smiles": d.canonical_smiles,
+                "pchembl": None,
+                "ic50_nm": None,
+                "source": "FDA-approved",
+            }
+        )
+    return out
+
+
 def _hash_pdbqt_to_ref(screen_id: uuid.UUID, pose_id: uuid.UUID) -> str:
     return f"s3://dockbench/screens/{screen_id}/{pose_id}.sdf"
 
@@ -206,7 +238,7 @@ async def run_screen(ctx: dict[str, Any], screen_id_str: str) -> dict[str, Any]:
             )
             return {"ok": False, "reason": "structure_unknown"}
         chembl_target_id = (target.metadata_json or {}).get("chembl_target_id")
-        max_compounds = (screen.config_json or {}).get("max_compounds", 50)
+        max_compounds = (screen.config_json or {}).get("max_compounds", 100)
 
     receptor_pdb = await _download_receptor(structure, settings)
 
@@ -221,20 +253,28 @@ async def run_screen(ctx: dict[str, Any], screen_id_str: str) -> dict[str, Any]:
             ct = await client.get_target_by_uniprot(screen.uniprot_accession)
             chembl_target_id = ct.target_chembl_id if ct else None
 
-    if not chembl_target_id:
-        async with factory() as session:
-            await update_progress(
-                session, screen_id=screen_id,
-                status=ScreenStatus.failed,
-                error_message=f"no ChEMBL target for {screen.uniprot_accession}",
-            )
-        return {"ok": False, "reason": "no_chembl_target"}
+    # Pick compound source: known actives if ChEMBL has data on this target,
+    # otherwise fall back to FDA-approved drugs (drug repurposing screen).
+    if chembl_target_id:
+        bioactivities = await _fetch_bioactivities(chembl_target_id, max_compounds)
+        screen_mode = "known_actives"
+    else:
+        bioactivities = await _fetch_fda_repurposing_set(max_compounds)
+        screen_mode = "drug_repurposing_fda"
+        log.info(
+            "run_screen.fallback_fda_repurposing",
+            screen_id=str(screen_id),
+            uniprot=screen.uniprot_accession,
+            n_compounds=len(bioactivities),
+        )
 
-    bioactivities = await _fetch_bioactivities(chembl_target_id, max_compounds)
     async with factory() as session:
         await update_progress(
             session, screen_id=screen_id,
-            progress_patch={"compounds_total": len(bioactivities)},
+            progress_patch={
+                "compounds_total": len(bioactivities),
+                "screen_mode": screen_mode,
+            },
         )
 
     # ------- Phase 3: prepping ---------------------------------------------
