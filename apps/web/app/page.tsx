@@ -27,7 +27,7 @@ export default function Home() {
             desc="Autoimmune skin disease"
           />
           <DiseaseCard
-            efoId="MONDO_0005233"
+            efoId="EFO_0003060"
             name="Non-small-cell lung cancer"
             desc="Solid tumour, EGFR-driven"
           />
