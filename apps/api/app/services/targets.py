@@ -10,6 +10,7 @@ external APIs.
 from __future__ import annotations
 
 import structlog
+from chem.pocket import NON_LIGAND_RESNAMES
 from clients import (
     AlphaFoldClient,
     ChEMBLClient,
@@ -33,11 +34,25 @@ from ..schemas.targets import (
 
 log = structlog.get_logger(__name__)
 
+HUMAN_TAXON_ID = 9606
+
+
+def _drug_like_ligands(ligand_ids: list[str]) -> list[str]:
+    """Bound components that could be the ligand of interest.
+
+    RCSB lists every non-polymer — ions, glycans, buffers, co-factors — so a
+    raw ``has_ligand`` marks e.g. an EGFR ectodomain with only NAG as a
+    "co-crystal". Those are dropped here for ranking and display; the stored
+    ``has_ligand`` keeps the raw value.
+    """
+    return [lig for lig in ligand_ids if lig.upper() not in NON_LIGAND_RESNAMES]
+
 
 def _format_structure_label(ref: StructureRef) -> str:
     parts = [ref.pdb_id]
-    if ref.has_ligand and ref.ligand_ids:
-        parts.append(f"with bound {ref.ligand_ids[0]}")
+    ligands = _drug_like_ligands(ref.ligand_ids)
+    if ligands:
+        parts.append(f"with bound {ligands[0]}")
     if ref.resolution is not None:
         parts.append(f"{ref.resolution:.2f} Å")
     return " — ".join(parts) if len(parts) > 1 else parts[0]
@@ -55,7 +70,12 @@ async def search_targets(
     limit: int,
     uniprot: UniProtClient,
 ) -> list[TargetSearchHit]:
-    entries = await uniprot.search(query, size=limit)
+    # Reviewed (Swiss-Prot) entries first, human on top: a bare gene symbol
+    # like "EGFR" otherwise lists honeybee and mouse orthologs above P00533.
+    entries = await uniprot.search(query, size=limit, reviewed_only=True)
+    if not entries:
+        entries = await uniprot.search(query, size=limit)
+    entries = sorted(entries, key=lambda e: e.taxon_id != HUMAN_TAXON_ID)
     return [
         TargetSearchHit(
             uniprot_accession=e.accession,
@@ -158,7 +178,7 @@ async def _load_target_from_db(
     def _sort_key(s: Structure) -> tuple:
         if s.source == StructureSource.alphafold:
             tier = 2
-        elif s.has_ligand:
+        elif _drug_like_ligands(s.ligand_ids or []):
             tier = 0
         else:
             tier = 1
@@ -172,8 +192,9 @@ async def _load_target_from_db(
             source = "alphafold"
         else:
             label_parts = [s.pdb_id]
-            if s.has_ligand and s.ligand_ids:
-                label_parts.append(f"with bound {s.ligand_ids[0]}")
+            ligands = _drug_like_ligands(s.ligand_ids or [])
+            if ligands:
+                label_parts.append(f"with bound {ligands[0]}")
             if s.resolution is not None:
                 label_parts.append(f"{s.resolution:.2f} Å")
             label = " — ".join(label_parts) if len(label_parts) > 1 else label_parts[0]
@@ -183,8 +204,8 @@ async def _load_target_from_db(
                 pdb_id=s.pdb_id,
                 source=source,
                 resolution=s.resolution,
-                has_ligand=s.has_ligand,
-                ligand_ids=list(s.ligand_ids or []),
+                has_ligand=bool(_drug_like_ligands(s.ligand_ids or [])),
+                ligand_ids=_drug_like_ligands(s.ligand_ids or []),
                 label=label,
             )
         )
@@ -257,7 +278,7 @@ async def resolve_target(
     # Tier 1+2: RCSB structures, co-crystals before apo, best resolution first.
     structure_refs.sort(
         key=lambda r: (
-            0 if r.has_ligand else 1,
+            0 if _drug_like_ligands(r.ligand_ids) else 1,
             r.resolution if r.resolution is not None else 99.0,
         )
     )
@@ -277,8 +298,8 @@ async def resolve_target(
                 pdb_id=ref.pdb_id,
                 source="rcsb",
                 resolution=ref.resolution,
-                has_ligand=ref.has_ligand,
-                ligand_ids=list(ref.ligand_ids),
+                has_ligand=bool(_drug_like_ligands(ref.ligand_ids)),
+                ligand_ids=_drug_like_ligands(ref.ligand_ids),
                 label=_format_structure_label(ref),
             )
         )

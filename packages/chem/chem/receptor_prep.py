@@ -198,6 +198,7 @@ def prepare_receptor(
     *,
     keep_metals: bool = True,
     ph: float = DEFAULT_PH,
+    to_pdbqt: bool = True,
 ) -> ReceptorPrepResult:
     """Clean and PDBQT-ify a receptor structure.
 
@@ -208,6 +209,8 @@ def prepare_receptor(
             treating them as generic HETATMs.
         ph: advisory only — Meeko's default templates protonate at physiological
             pH (~7.4). Non-default values raise a warning.
+        to_pdbqt: run Meeko to emit a PDBQT. Engines that read PDB directly
+            (the lab GNINA service) only need ``cleaned_pdb`` and skip it.
     """
     text = pdb_bytes.decode("utf-8", errors="replace")
     parser = PDBParser(QUIET=True)
@@ -235,6 +238,16 @@ def prepare_receptor(
             dropped_water_count=selector.dropped_water,
             dropped_hetatm_count=selector.dropped_het,
             error="no protein residues retained after cleanup",
+            warnings=warnings,
+        )
+
+    if not to_pdbqt:
+        return ReceptorPrepResult(
+            cleaned_pdb=cleaned,
+            chains=chains_meta,
+            residue_count=residue_count,
+            dropped_water_count=selector.dropped_water,
+            dropped_hetatm_count=selector.dropped_het,
             warnings=warnings,
         )
 

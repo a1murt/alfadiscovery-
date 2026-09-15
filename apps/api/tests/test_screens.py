@@ -54,8 +54,9 @@ async def test_get_results_for_seeded_screen(client, seeded_screen_with_results)
     assert row["top_pose"]["rank"] == 1
     assert row["top_pose"]["gnina_cnn_affinity"] == 8.0
     assert len(row["additional_poses"]) == 2
-    # Inline SDF is suppressed on the table endpoint.
-    assert row["top_pose"]["pose_sdf"] is None
+    # Only each compound's best pose is inlined — enough for the 3D viewer.
+    assert row["top_pose"]["pose_sdf"]
+    assert all(p["pose_sdf"] is None for p in row["additional_poses"])
 
 
 async def test_get_status_includes_progress_payload(client, seeded_screen_with_results):

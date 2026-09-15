@@ -128,7 +128,11 @@ class UniProtClient:
         classify_response(resp)
         return resp
 
-    async def search(self, query: str, size: int = 10) -> list[UniProtEntry]:
+    async def search(
+        self, query: str, size: int = 10, *, reviewed_only: bool = False
+    ) -> list[UniProtEntry]:
+        if reviewed_only:
+            query = f"({query}) AND (reviewed:true)"
         resp = await self._get(
             "/uniprotkb/search",
             params={"query": query, "format": "json", "size": size},

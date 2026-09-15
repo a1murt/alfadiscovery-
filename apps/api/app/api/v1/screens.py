@@ -4,14 +4,16 @@ GET /v1/screens/{id}/export.{csv,sdf,pdb}.
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 
 from arq.connections import ArqRedis
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import PlainTextResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...config import Settings
 from ...db import Screen, ScreenCompound, get_session
 from ...middleware.request_id import request_id
 from ...schemas import (
@@ -27,12 +29,14 @@ from ...services import export as export_service
 from ...services.screens import (
     ScreenNotFound,
     TargetNotResolved,
+    count_active_screens,
     create_screen,
     fetch_results,
+    find_active_duplicate,
     get_screen,
     screen_to_status,
 )
-from .deps import arq_pool
+from .deps import arq_pool, settings_dep
 
 router = APIRouter()
 
@@ -40,14 +44,47 @@ router = APIRouter()
 @router.post("", response_model=ScreenCreateResponse, status_code=202)
 async def create(
     body: ScreenCreateRequest,
+    request: Request,
     rid: str = Depends(request_id),
     session: AsyncSession = Depends(get_session),
     queue: ArqRedis = Depends(arq_pool),
+    settings: Settings = Depends(settings_dep),
 ) -> ScreenCreateResponse:
+    accession = body.uniprot_accession.upper()
+
+    # The same inputs already running (double click, refresh, second tab):
+    # hand back that screen instead of spending GPU time twice.
+    duplicate = await find_active_duplicate(
+        session,
+        uniprot_accession=accession,
+        selected_structure_id=body.selected_structure_id,
+        max_compounds=body.max_compounds,
+    )
+    if duplicate is not None:
+        return ScreenCreateResponse(
+            request_id=rid, screen_id=duplicate.id, status=duplicate.status
+        )
+
+    if await count_active_screens(session) >= settings.max_active_screens:
+        raise HTTPException(
+            status_code=429,
+            detail="The docking queue is full right now. Please try again in a few minutes.",
+        )
+    if await _over_hourly_quota(
+        queue, _client_key(request), settings.screens_per_client_per_hour
+    ):
+        raise HTTPException(
+            status_code=429,
+            detail=(
+                f"You can start up to {settings.screens_per_client_per_hour} screens "
+                "per hour. Please try again later."
+            ),
+        )
+
     try:
         screen = await create_screen(
             session=session,
-            uniprot_accession=body.uniprot_accession.upper(),
+            uniprot_accession=accession,
             selected_structure_id=body.selected_structure_id,
             max_compounds=body.max_compounds,
             config=body.config,
@@ -59,6 +96,31 @@ async def create(
     return ScreenCreateResponse(
         request_id=rid, screen_id=screen.id, status=screen.status
     )
+
+
+def _client_key(request: Request) -> str:
+    """Stable, non-reversible id for the submitting client.
+
+    Behind Cloudflare Tunnel → Caddy the TCP peer is always the proxy, so the
+    real address comes from CF-Connecting-IP (or X-Forwarded-For on LAN).
+    """
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    ip = (
+        request.headers.get("cf-connecting-ip")
+        or forwarded
+        or (request.client.host if request.client else "unknown")
+    )
+    return hashlib.sha256(ip.encode()).hexdigest()[:16]
+
+
+async def _over_hourly_quota(queue: ArqRedis, client: str, limit: int) -> bool:
+    if limit <= 0:
+        return False
+    key = f"quota:screens:{client}"
+    count = await queue.incr(key)
+    if count == 1:
+        await queue.expire(key, 3600)
+    return count > limit
 
 
 @router.get("", response_model=ScreenListResponse)
@@ -124,7 +186,7 @@ async def results(
         screen = await get_screen(session, screen_id)
     except ScreenNotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    rows = await fetch_results(session, screen_id, include_inline_sdf=False)
+    rows = await fetch_results(session, screen_id, inline_top_pose=True)
     return ScreenResultsResponse(
         request_id=rid, screen_id=screen.id, status=screen.status, rows=rows
     )

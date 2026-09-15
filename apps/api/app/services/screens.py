@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -97,9 +98,14 @@ async def fetch_results(
     screen_id: uuid.UUID,
     *,
     include_inline_sdf: bool = False,
+    inline_top_pose: bool = False,
 ) -> list[ResultRow]:
     """Group all poses for a screen by compound, surface the top-ranked pose
-    for each, and attach the screen-specific known-IC50 metadata.
+    for each, and attach the screen-specific known-activity metadata.
+
+    ``include_inline_sdf`` inlines every pose (exports); ``inline_top_pose``
+    inlines only each compound's best pose, which is what the 3D viewer
+    needs without shipping 9 poses per compound to the browser.
     """
     poses_q = (
         select(Pose)
@@ -134,9 +140,12 @@ async def fetch_results(
                     pains_flags=list(compound.pains_flags or []),
                     known_ic50_nm=sc.known_ic50_nm if sc else None,
                     known_source=sc.known_source if sc else None,
+                    activity_type=_activity_type(sc.known_source if sc else None),
                     validation=compound.validation_json,
                 ),
-                top_pose=_pose_to_out(top, include_inline=include_inline_sdf),
+                top_pose=_pose_to_out(
+                    top, include_inline=include_inline_sdf or inline_top_pose
+                ),
                 additional_poses=[
                     _pose_to_out(p, include_inline=include_inline_sdf) for p in rest
                 ],
@@ -161,9 +170,21 @@ def _pose_to_out(pose: Pose, *, include_inline: bool) -> PoseOut:
         diffdock_confidence=pose.diffdock_confidence,
         gnina_cnn_affinity=pose.gnina_cnn_affinity,
         gnina_cnn_score=pose.gnina_cnn_score,
+        vina_affinity_kcal_mol=pose.vina_affinity_kcal_mol,
         pose_sdf_ref=pose.pose_sdf_ref,
         pose_sdf=pose.pose_sdf_inline if include_inline else None,
     )
+
+
+def _activity_type(known_source: str | None) -> str | None:
+    """``"ChEMBL IC50"`` → ``"IC50"``.
+
+    Rows written before the type was recorded ("ChEMBL", "FDA-approved")
+    carry none.
+    """
+    if known_source and known_source.startswith("ChEMBL "):
+        return known_source.removeprefix("ChEMBL ")
+    return None
 
 
 async def upsert_compound(
@@ -250,6 +271,7 @@ async def insert_poses(
                 diffdock_confidence=p.get("diffdock_confidence"),
                 gnina_cnn_affinity=p.get("gnina_cnn_affinity"),
                 gnina_cnn_score=p.get("gnina_cnn_score"),
+                vina_affinity_kcal_mol=p.get("vina_affinity_kcal_mol"),
                 pose_sdf_ref=p["pose_sdf_ref"],
                 pose_sdf_inline=p.get("pose_sdf_inline"),
             )
@@ -284,3 +306,43 @@ async def update_progress(
     except Exception:
         await session.rollback()
         raise
+
+
+# Screens still running after this long are orphans (see run_screen's sweep);
+# they must not block new submissions forever.
+ACTIVE_WINDOW = timedelta(hours=2)
+
+
+def _is_active():
+    return (
+        Screen.status.not_in((ScreenStatus.done, ScreenStatus.failed)),
+        Screen.created_at >= datetime.now(UTC) - ACTIVE_WINDOW,
+    )
+
+
+async def find_active_duplicate(
+    session: AsyncSession,
+    *,
+    uniprot_accession: str,
+    selected_structure_id: str | None,
+    max_compounds: int,
+) -> Screen | None:
+    """A still-running screen with the same inputs, if any."""
+    q = (
+        select(Screen)
+        .where(
+            Screen.uniprot_accession == uniprot_accession,
+            Screen.selected_structure_id == selected_structure_id,
+            *_is_active(),
+        )
+        .order_by(Screen.created_at.desc())
+    )
+    for screen in (await session.execute(q)).scalars():
+        if (screen.config_json or {}).get("max_compounds") == max_compounds:
+            return screen
+    return None
+
+
+async def count_active_screens(session: AsyncSession) -> int:
+    q = select(func.count()).select_from(Screen).where(*_is_active())
+    return int((await session.execute(q)).scalar_one())

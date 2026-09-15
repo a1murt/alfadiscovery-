@@ -1,35 +1,26 @@
-# Reverse proxy + automatic HTTPS for the AlfaDiscovery / dockbench stack.
+# alfadiscovery.kz             → AlfaDiscovery (Next.js web + FastAPI api), public.
+# phytopharm.alfadiscovery.kz  → the sibling Phytopharm web stack.
 #
-# Two listeners:
+# Public traffic arrives through the Cloudflare Tunnel as plain HTTP on :80;
+# Cloudflare's edge terminates TLS. The :443 site (Caddy's internal CA) only
+# serves LAN/VPN clients that hit the host directly.
 #
-#   :80   — plain HTTP. Used by Cloudflare Tunnel (the cloudflared daemon
-#           connects from the host into Cloudflare's edge, edge terminates
-#           TLS with a real public cert, tunnel forwards to us as HTTP).
-#           Also serves any LAN HTTP clients that don't trust the internal
-#           CA. No auto-redirect to HTTPS — that would break the tunnel,
-#           since the redirected URL is alfadiscovery.kz (LAN-only).
-#
-#   :443  — TLS via Caddy's local CA. Used for direct LAN / VPN access
-#           on https://alfadiscovery.kz/ and https://192.168.124.23/.
-#           Once public DNS + ports allow Let's Encrypt, swap
-#           `tls internal` for `tls admin@alfadiscovery.kz`.
+# The caddy container must be attached to phytopharm-web_default to reach
+# phytopharm-web-frontend — docker-compose.prod.yml declares that network.
 
 {
 	email admin@alfadiscovery.kz
 	admin off
-	# Keep the TLS site, but don't auto-bounce :80 → :443. The tunnel
-	# is :80-only and a redirect to https://alfadiscovery.kz would land
-	# the user on an unroutable LAN IP.
+	# The tunnel is :80-only; an automatic redirect to https would send tunnel
+	# traffic to an address only reachable on the LAN.
 	auto_https disable_redirects
 }
 
-# Shared routing — same handlers on both listeners.
-(routes) {
+(alfadiscovery) {
 	encode zstd gzip
 
-	# FastAPI backend. The web bundle now uses relative URLs
-	# (`${API_BASE}/v1/...` with empty API_BASE), so /v1/* and /health
-	# from the browser end up here regardless of the hostname used.
+	# FastAPI. The web bundle calls the API with relative URLs (/v1/...), so
+	# the same routing works for every hostname.
 	@api path /v1/* /health
 	handle @api {
 		reverse_proxy api:8000 {
@@ -39,7 +30,7 @@
 		}
 	}
 
-	# Everything else is the Next.js app (incl. /_next/* assets).
+	# Everything else is the Next.js app (including /_next/* assets).
 	handle {
 		reverse_proxy web:3000 {
 			header_up X-Forwarded-Proto {scheme}
@@ -50,17 +41,31 @@
 
 	header {
 		Cross-Origin-Opener-Policy "same-origin-allow-popups"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
 		-Server
 	}
 }
 
-# HTTP listener — catches the trycloudflare host header too.
-:80 {
-	import routes
+(phytopharm) {
+	encode zstd gzip
+	reverse_proxy phytopharm-web-frontend:80 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+		header_up X-Real-IP {remote_host}
+	}
+	header -Server
 }
 
-# HTTPS listener — Caddy's internal CA, valid certs for the listed hosts.
+http://phytopharm.alfadiscovery.kz {
+	import phytopharm
+}
+
+:80 {
+	import alfadiscovery
+}
+
 alfadiscovery.kz, www.alfadiscovery.kz, 192.168.124.23 {
 	tls internal
-	import routes
+	import alfadiscovery
 }

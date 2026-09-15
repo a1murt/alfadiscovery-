@@ -207,6 +207,7 @@ class Pose(Base):
     diffdock_confidence: Mapped[float | None] = mapped_column(Float)
     gnina_cnn_affinity: Mapped[float | None] = mapped_column(Float)
     gnina_cnn_score: Mapped[float | None] = mapped_column(Float)
+    vina_affinity_kcal_mol: Mapped[float | None] = mapped_column(Float)
     # S3 reference, of the form ``s3://bucket/screens/{screen_id}/{pose_id}.sdf``.
     pose_sdf_ref: Mapped[str] = mapped_column(Text, nullable=False)
     # The pose SDF text is also stored inline for cheap retrieval / mocking. Set

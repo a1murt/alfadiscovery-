@@ -5,6 +5,7 @@ from __future__ import annotations
 import enum
 import uuid
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -23,7 +24,9 @@ class ScreenCreateRequest(BaseModel):
 
     uniprot_accession: str = Field(min_length=1, max_length=16)
     selected_structure_id: str | None = Field(default=None, max_length=16)
-    max_compounds: int = Field(default=100, ge=10, le=200)
+    # Capped at 100 on the public instance: each compound is ~20 s of shared
+    # GPU time.
+    max_compounds: int = Field(default=50, ge=10, le=100)
     # Free-form overrides — schema kept loose since pipeline knobs evolve quickly.
     config: dict | None = None
 
@@ -48,6 +51,18 @@ class ScreenProgress(BaseModel):
     # or "drug_repurposing_fda" (target had no ChEMBL data; FDA-approved drugs
     # were screened against it instead). Surfaces the regime in the UI badge.
     screen_mode: str | None = None
+    # Per-stage accounting so the UI can say *why* compounds dropped out.
+    compounds_rejected_filters: int = 0
+    compounds_prep_failed: int = 0
+    compounds_docked: int = 0
+    compounds_dock_failed: int = 0
+    # Which docking backend produced the scores ("gnina_http" | "modal" |
+    # "fake") and where the docking box came from ("native_ligand" |
+    # "probe_pose" | "whole_protein"), so results are read in context.
+    docking_backend: str | None = None
+    site_source: str | None = None
+    site_ligand: str | None = None
+    receptor_chains: str | None = None
 
 
 class ScreenStatusResponse(BaseModel):
@@ -74,6 +89,13 @@ class CompoundOut(BaseModel):
     pains_flags: list[str] = Field(default_factory=list)
     known_ic50_nm: float | None = None
     known_source: str | None = None
+    # Measurement behind ``known_ic50_nm``: "IC50", "Ki" or "Kd". The column
+    # name predates this — the value is whichever ChEMBL reported.
+    activity_type: str | None = None
+    # Raw ToolUniverse / ADMET-AI predictions cached on the compound row.
+    # ``None`` means validation hasn't run yet (or failed for this compound);
+    # the UI shows a `—` rather than fabricating a value.
+    validation: dict[str, Any] | None = None
 
 
 class PoseOut(BaseModel):
@@ -84,6 +106,7 @@ class PoseOut(BaseModel):
     diffdock_confidence: float | None
     gnina_cnn_affinity: float | None
     gnina_cnn_score: float | None
+    vina_affinity_kcal_mol: float | None = None
     pose_sdf_ref: str
     # Echoed inline when available so the UI can render without a second fetch.
     pose_sdf: str | None = None

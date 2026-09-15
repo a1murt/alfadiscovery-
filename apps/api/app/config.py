@@ -70,6 +70,35 @@ class Settings(BaseSettings):
     # the first time it's seen (cached on compounds.validation_json after).
     enable_validation: bool = Field(default=True, alias="ENABLE_VALIDATION")
 
+    # --- Docking backend (see services/docking.py) ---
+    # "gnina_http" — lab GPU services (GNINA + DiffDock pocket probe).
+    # "modal"      — hosted DiffDock-L + GNINA worker, needs MODAL_TOKEN_*.
+    # "fake"       — synthetic scores for offline dev; the UI flags these.
+    # Unset keeps the legacy switch: ENABLE_MODAL_DISPATCH → modal, else fake.
+    docking_backend: str | None = Field(default=None, alias="DOCKING_BACKEND")
+    gnina_url: str | None = Field(default=None, alias="GNINA_URL")
+    diffdock_url: str | None = Field(default=None, alias="DIFFDOCK_URL")
+    # 32 recovers the 1M17 crystal pose (erlotinib) within the top 2 poses at
+    # the same ~19 s wall time as 8/16 on the lab A10, which do not.
+    gnina_exhaustiveness: int = Field(default=32, alias="GNINA_EXHAUSTIVENESS")
+    gnina_num_modes: int = Field(default=9, alias="GNINA_NUM_MODES")
+    # Parallel GNINA requests per screen. The GPU is shared with other lab
+    # services, so keep this low; worker max_jobs multiplies it.
+    gnina_concurrency: int = Field(default=3, alias="GNINA_CONCURRENCY")
+    gnina_timeout_s: float = Field(default=420.0, alias="GNINA_TIMEOUT_S")
+
+    # --- Guard rails for the public instance ---
+    screens_per_client_per_hour: int = Field(
+        default=6, alias="SCREENS_PER_CLIENT_PER_HOUR"
+    )
+    max_active_screens: int = Field(default=6, alias="MAX_ACTIVE_SCREENS")
+
+    @property
+    def resolved_docking_backend(self) -> str:
+        if self.docking_backend:
+            return self.docking_backend
+        return "modal" if self.enable_modal_dispatch else "fake"
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

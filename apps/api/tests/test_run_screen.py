@@ -73,25 +73,33 @@ def patch_external(monkeypatch, session_factory):
 
     monkeypatch.setattr(run_screen_module, "_download_receptor", _fake_download)
 
-    async def _fake_dispatch(receptor_pdb, ligands, settings):
-        return [
-            {
-                "ligand_id": lig["chembl_id"],
-                "error": None,
-                "poses": [
-                    {
-                        "rank": 1,
-                        "diffdock_confidence": 0.42,
-                        "gnina_cnn_affinity": 8.31,
-                        "gnina_cnn_score": 0.81,
-                        "pose_sdf": "fake-sdf\n$$$$\n",
-                    }
-                ],
-            }
-            for lig in ligands
-        ]
+    async def _fake_dock(receptor_pdb, ligands, *, settings, on_progress=None):
+        from app.services.docking import DockingRun
 
-    monkeypatch.setattr(run_screen_module, "_dispatch_modal", _fake_dispatch)
+        if on_progress is not None:
+            await on_progress(len(ligands), len(ligands))
+        return DockingRun(
+            backend="gnina_http",
+            results=[
+                {
+                    "ligand_id": lig["chembl_id"],
+                    "error": None,
+                    "poses": [
+                        {
+                            "rank": 1,
+                            "diffdock_confidence": None,
+                            "gnina_cnn_affinity": 8.31,
+                            "gnina_cnn_score": 0.81,
+                            "vina_affinity_kcal_mol": -9.2,
+                            "pose_sdf": "fake-sdf\n$$$$\n",
+                        }
+                    ],
+                }
+                for lig in ligands
+            ],
+        )
+
+    monkeypatch.setattr(run_screen_module, "dock_ligands", _fake_dock)
 
 
 async def test_run_screen_end_to_end(

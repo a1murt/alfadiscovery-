@@ -77,7 +77,7 @@ async def session(session_factory) -> AsyncIterator[AsyncSession]:
 
 
 class FakeUniProtClient:
-    async def search(self, query: str, size: int = 10):
+    async def search(self, query: str, size: int = 10, *, reviewed_only: bool = False):
         return [
             UniProtEntry(
                 accession="P00533",
@@ -199,6 +199,14 @@ class FakeAlphaFoldClient:
 class FakeArqRedis:
     def __init__(self) -> None:
         self.jobs: list[tuple[str, tuple, dict]] = []
+        self.counters: dict[str, int] = {}
+
+    async def incr(self, key: str) -> int:
+        self.counters[key] = self.counters.get(key, 0) + 1
+        return self.counters[key]
+
+    async def expire(self, key: str, seconds: int) -> bool:
+        return True
 
     async def enqueue_job(self, function, *args, **kwargs):
         self.jobs.append((function, args, kwargs))

@@ -82,6 +82,10 @@ services:
       ENABLE_MODAL_DISPATCH: ${ENABLE_MODAL_DISPATCH:-false}
       MODAL_TOKEN_ID: ${MODAL_TOKEN_ID:-}
       MODAL_TOKEN_SECRET: ${MODAL_TOKEN_SECRET:-}
+      # Real docking on the lab GPU services (phytopharm-docking on this host).
+      DOCKING_BACKEND: ${DOCKING_BACKEND:-gnina_http}
+      GNINA_URL: ${GNINA_URL:-http://192.168.124.23:8765}
+      DIFFDOCK_URL: ${DIFFDOCK_URL:-http://192.168.124.23:8766}
       PYTHONUNBUFFERED: "1"
     ports:
       - "8010:8000"
@@ -114,6 +118,10 @@ services:
       ENABLE_MODAL_DISPATCH: ${ENABLE_MODAL_DISPATCH:-false}
       MODAL_TOKEN_ID: ${MODAL_TOKEN_ID:-}
       MODAL_TOKEN_SECRET: ${MODAL_TOKEN_SECRET:-}
+      # Real docking on the lab GPU services (phytopharm-docking on this host).
+      DOCKING_BACKEND: ${DOCKING_BACKEND:-gnina_http}
+      GNINA_URL: ${GNINA_URL:-http://192.168.124.23:8765}
+      DIFFDOCK_URL: ${DIFFDOCK_URL:-http://192.168.124.23:8766}
       PYTHONUNBUFFERED: "1"
     command: ["arq", "app.workers.worker_settings.WorkerSettings"]
 
@@ -153,6 +161,10 @@ services:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    networks:
+      - default
+      # Reaches phytopharm-web-frontend for phytopharm.alfadiscovery.kz.
+      - phytopharm
 
 volumes:
   postgres_data:
@@ -160,3 +172,8 @@ volumes:
   minio_data:
   caddy_data:
   caddy_config:
+
+networks:
+  phytopharm:
+    name: phytopharm-web_default
+    external: true
