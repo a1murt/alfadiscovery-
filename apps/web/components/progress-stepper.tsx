@@ -4,12 +4,12 @@ import type { ScreenStatus } from "@/lib/schemas";
 
 const STEPS: { id: ScreenStatus; label: string }[] = [
   { id: "queued", label: "Queued" },
-  { id: "resolving", label: "Resolving target" },
-  { id: "fetching", label: "Fetching actives" },
-  { id: "prepping", label: "Preparing ligands" },
-  { id: "docking", label: "Docking (DiffDock-L)" },
-  { id: "rescoring", label: "Rescoring (GNINA)" },
-  { id: "validating", label: "Validating (ToolUniverse ADMET)" },
+  { id: "resolving", label: "Loading target and structure" },
+  { id: "fetching", label: "Fetching known actives (ChEMBL)" },
+  { id: "prepping", label: "Filtering and preparing ligands" },
+  { id: "docking", label: "Docking into the pocket (GNINA)" },
+  { id: "rescoring", label: "Saving poses" },
+  { id: "validating", label: "Predicting ADMET properties" },
   { id: "done", label: "Done" },
 ];
 

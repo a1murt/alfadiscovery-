@@ -65,6 +65,14 @@ export const screenProgressSchema = z.object({
   cache_hits: z.number().default(0),
   eta_seconds: z.number().nullish(),
   screen_mode: z.string().nullish(),
+  compounds_rejected_filters: z.number().default(0),
+  compounds_prep_failed: z.number().default(0),
+  compounds_docked: z.number().default(0),
+  compounds_dock_failed: z.number().default(0),
+  docking_backend: z.string().nullish(),
+  site_source: z.string().nullish(),
+  site_ligand: z.string().nullish(),
+  receptor_chains: z.string().nullish(),
 });
 export type ScreenProgress = z.infer<typeof screenProgressSchema>;
 
@@ -98,6 +106,7 @@ export const compoundOutSchema = z.object({
   pains_flags: z.array(z.string()).default([]),
   known_ic50_nm: z.number().nullish(),
   known_source: z.string().nullish(),
+  activity_type: z.string().nullish(),
   // Free-form ToolUniverse / ADMET payload — shape depends on the tools
   // that ran. We render it through a dedicated component (admet-summary)
   // and keep the schema permissive so adding a new tool on the backend
@@ -112,6 +121,7 @@ export const poseOutSchema = z.object({
   diffdock_confidence: z.number().nullish(),
   gnina_cnn_affinity: z.number().nullish(),
   gnina_cnn_score: z.number().nullish(),
+  vina_affinity_kcal_mol: z.number().nullish(),
   pose_sdf_ref: z.string(),
   pose_sdf: z.string().nullish(),
 });

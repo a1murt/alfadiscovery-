@@ -5,17 +5,10 @@ import { createPluginUI } from "molstar/lib/mol-plugin-ui/index";
 import { renderReact18 } from "molstar/lib/mol-plugin-ui/react18";
 import type { PluginUIContext } from "molstar/lib/mol-plugin-ui/context";
 import { DefaultPluginUISpec } from "molstar/lib/mol-plugin-ui/spec";
+import { Structure } from "molstar/lib/mol-model/structure";
 import { Color } from "molstar/lib/mol-util/color";
 import "molstar/lib/mol-plugin-ui/skin/light.scss";
-
-// Pose color ramp — top-1 (green) → top-5 (red), one swatch per rank.
-const POSE_COLORS = [
-  0x16a34a, // emerald-600
-  0x2563eb, // blue-600
-  0xa855f7, // purple-500
-  0xf97316, // orange-500
-  0xdc2626, // red-600
-];
+import { POSE_COLORS } from "@/lib/pose-colors";
 
 export interface MolstarViewerProps {
   receptorUrl?: string;
@@ -43,8 +36,12 @@ export function MolstarViewer({
   useEffect(() => {
     let cancelled = false;
     let createdPlugin: PluginUIContext | null = null;
+    // A fresh host element per mount: React StrictMode mounts effects twice,
+    // and Mol* must not create a second React root on the same container.
+    const host = document.createElement("div");
+    host.className = "h-full w-full";
+    ref.current?.appendChild(host);
     async function init() {
-      if (!ref.current) return;
       try {
         const spec = DefaultPluginUISpec();
         spec.layout = {
@@ -58,7 +55,7 @@ export function MolstarViewer({
           ...(spec.config ?? []),
         ];
         const p = await createPluginUI({
-          target: ref.current,
+          target: host,
           spec,
           render: renderReact18,
         });
@@ -76,6 +73,7 @@ export function MolstarViewer({
     return () => {
       cancelled = true;
       createdPlugin?.dispose();
+      host.remove();
       setPlugin(null);
     };
   }, []);
@@ -98,6 +96,7 @@ export function MolstarViewer({
         );
         await plugin.builders.structure.hierarchy.applyPreset(traj, "default");
       }
+      let firstPose: Structure | undefined;
       if (poseSdfs) {
         for (let i = 0; i < poseSdfs.length; i++) {
           if (cancelled) return;
@@ -114,17 +113,25 @@ export function MolstarViewer({
           );
           const model = await plugin.builders.structure.createModel(traj);
           const struct = await plugin.builders.structure.createStructure(model);
+          firstPose ??= struct.data;
           await plugin.builders.structure.representation.addRepresentation(
             struct,
             {
               type: "ball-and-stick",
               color: "uniform",
               colorParams: {
-                value: Color(POSE_COLORS[i % POSE_COLORS.length]),
+                value: Color.fromHexStyle(POSE_COLORS[i % POSE_COLORS.length]),
               },
             },
           );
         }
+      }
+      // Frame the pocket rather than the whole protein: the ligand is what
+      // the user is looking at.
+      if (firstPose && !cancelled) {
+        plugin.managers.camera.focusLoci(Structure.toStructureElementLoci(firstPose), {
+          extraRadius: 6,
+        });
       }
     }
     load().catch((err) => setError((err as Error).message));
