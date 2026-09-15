@@ -127,12 +127,14 @@ services:
         # (alfadiscovery.kz, the trycloudflare URL, the LAN IP). Caddy
         # path-routes /v1/* and /health to the api container.
         NEXT_PUBLIC_API_BASE: ${PUBLIC_API_BASE-}
+        NEXT_PUBLIC_PHYTOPHARM_URL: ${PUBLIC_PHYTOPHARM_URL:-}
     restart: unless-stopped
     depends_on:
       api:
         condition: service_healthy
     environment:
       NEXT_PUBLIC_API_BASE: ${PUBLIC_API_BASE-}
+      NEXT_PUBLIC_PHYTOPHARM_URL: ${PUBLIC_PHYTOPHARM_URL:-}
       NODE_ENV: production
     ports:
       - "3010:3000"

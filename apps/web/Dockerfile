@@ -34,6 +34,11 @@ WORKDIR /repo
 # dev or when the web server has access to the api host).
 ARG NEXT_PUBLIC_API_BASE
 ENV NEXT_PUBLIC_API_BASE=${NEXT_PUBLIC_API_BASE}
+# Public URL of the sibling Phytopharm web stack (plant -> ranked drug
+# candidates). Embedded as an iframe on /phytopharm. Empty value disables
+# the nav link instead of rendering a broken frame.
+ARG NEXT_PUBLIC_PHYTOPHARM_URL=""
+ENV NEXT_PUBLIC_PHYTOPHARM_URL=${NEXT_PUBLIC_PHYTOPHARM_URL}
 ENV NEXT_TELEMETRY_DISABLED=1
 
 COPY --from=deps /repo/node_modules ./node_modules

@@ -22,6 +22,11 @@ export default function RootLayout({
                   dockbench
                 </Link>
                 <nav className="flex items-center gap-4 text-sm text-muted-foreground">
+                  {process.env.NEXT_PUBLIC_PHYTOPHARM_URL && (
+                    <Link href="/phytopharm" className="hover:text-foreground">
+                      Phytopharm
+                    </Link>
+                  )}
                   <Link href="/screens" className="hover:text-foreground">
                     History
                   </Link>

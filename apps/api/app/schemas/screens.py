@@ -5,7 +5,6 @@ from __future__ import annotations
 import enum
 import uuid
 from datetime import datetime
-from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -24,7 +23,7 @@ class ScreenCreateRequest(BaseModel):
 
     uniprot_accession: str = Field(min_length=1, max_length=16)
     selected_structure_id: str | None = Field(default=None, max_length=16)
-    max_compounds: int = Field(default=50, ge=10, le=200)
+    max_compounds: int = Field(default=100, ge=10, le=200)
     # Free-form overrides — schema kept loose since pipeline knobs evolve quickly.
     config: dict | None = None
 
@@ -45,6 +44,10 @@ class ScreenProgress(BaseModel):
     compounds_passed_filters: int = 0
     cache_hits: int = 0
     eta_seconds: int | None = None
+    # "known_actives" (default; ChEMBL bioactivity records exist for this target)
+    # or "drug_repurposing_fda" (target had no ChEMBL data; FDA-approved drugs
+    # were screened against it instead). Surfaces the regime in the UI badge.
+    screen_mode: str | None = None
 
 
 class ScreenStatusResponse(BaseModel):
@@ -71,10 +74,6 @@ class CompoundOut(BaseModel):
     pains_flags: list[str] = Field(default_factory=list)
     known_ic50_nm: float | None = None
     known_source: str | None = None
-    # Raw ToolUniverse / ADMET-AI predictions cached on the compound row.
-    # ``None`` means validation hasn't run yet (or failed for this compound);
-    # the UI shows a `—` rather than fabricating a value.
-    validation: dict[str, Any] | None = None
 
 
 class PoseOut(BaseModel):

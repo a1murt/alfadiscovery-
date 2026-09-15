@@ -83,7 +83,7 @@ export function DiseaseTargetsView({ efoId }: { efoId: string }) {
         </Card>
       ) : (
         <ul className="divide-y rounded-md border bg-card">
-          {data.rows.map((row) => {
+          {data.rows.map((row: typeof data.rows[number]) => {
             const screenable = !!row.uniprot_accession;
             const inner = (
               <>

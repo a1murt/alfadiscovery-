@@ -64,6 +64,7 @@ export const screenProgressSchema = z.object({
   compounds_passed_filters: z.number().default(0),
   cache_hits: z.number().default(0),
   eta_seconds: z.number().nullish(),
+  screen_mode: z.string().nullish(),
 });
 export type ScreenProgress = z.infer<typeof screenProgressSchema>;
 
