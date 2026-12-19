@@ -1,0 +1,147 @@
+{
+  "$schema_note": "Curated molecule set for ALFA DISCOVERY v1 demo. Every entry carries `expected_formula`; the loader recomputes the formula from `smiles` with RDKit and REFUSES to serve a molecule whose formula disagrees. That turns a typo'd or misremembered SMILES into a startup failure instead of a wrong number on stage. Masses, m/z, QED and descriptors are never stored here - they are derived.",
+  "reference_note": "Names, formulas and plant occurrence are literature-level facts about well-characterised natural products. `pubchem_cid` is intentionally absent: scripts/seed_demo.py resolves and verifies identifiers against PubChem rather than shipping unverified ones.",
+  "version": "demo-molecules-v1",
+  "molecules": [
+    {
+      "molecule_id": "MOL-APIGENIN",
+      "name": "Apigenin",
+      "smiles": "Oc1ccc(-c2cc(=O)c3c(O)cc(O)cc3o2)cc1",
+      "expected_formula": "C15H10O5",
+      "compound_class": "flavone",
+      "occurs_in_genera": ["Artemisia", "Thymus"],
+      "role": "known_rediscovery",
+      "comment": "Textbook flavone. The exact kind of molecule bioassay-guided isolation keeps rediscovering."
+    },
+    {
+      "molecule_id": "MOL-LUTEOLIN",
+      "name": "Luteolin",
+      "smiles": "Oc1ccc(-c2cc(=O)c3c(O)cc(O)cc3o2)cc1O",
+      "expected_formula": "C15H10O6",
+      "compound_class": "flavone",
+      "occurs_in_genera": ["Artemisia", "Thymus"],
+      "role": "known_rediscovery",
+      "comment": "Catechol B-ring; also a mild PAINS/assay-interference risk."
+    },
+    {
+      "molecule_id": "MOL-QUERCETIN",
+      "name": "Quercetin",
+      "smiles": "O=c1c(O)c(-c2ccc(O)c(O)c2)oc2cc(O)cc(O)c12",
+      "expected_formula": "C15H10O7",
+      "compound_class": "flavonol",
+      "occurs_in_genera": ["Artemisia", "Euphorbia"],
+      "role": "known_rediscovery",
+      "comment": "The canonical promiscuous natural product - active in almost every assay, developable in almost none."
+    },
+    {
+      "molecule_id": "MOL-SCOPOLETIN",
+      "name": "Scopoletin",
+      "smiles": "COc1cc2ccc(=O)oc2cc1O",
+      "expected_formula": "C10H8O4",
+      "compound_class": "coumarin",
+      "occurs_in_genera": ["Artemisia", "Ferula"],
+      "role": "known_rediscovery",
+      "comment": "Simple coumarin, reported across both Asteraceae and Apiaceae."
+    },
+    {
+      "molecule_id": "MOL-ARTEMISININ",
+      "name": "Artemisinin",
+      "smiles": "CC1CCC2C(C)C(=O)OC3OC4(C)CCC1C32OO4",
+      "expected_formula": "C15H22O5",
+      "compound_class": "sesquiterpene lactone (endoperoxide)",
+      "occurs_in_genera": ["Artemisia"],
+      "role": "known_rediscovery",
+      "comment": "Known, approved, and the reason Artemisia is on the priority list at all."
+    },
+    {
+      "molecule_id": "MOL-ROSMARINIC-ACID",
+      "name": "Rosmarinic acid",
+      "smiles": "O=C(O)C(Cc1ccc(O)c(O)c1)OC(=O)/C=C/c1ccc(O)c(O)c1",
+      "expected_formula": "C18H16O8",
+      "compound_class": "caffeic acid ester (polyphenol)",
+      "occurs_in_genera": ["Thymus"],
+      "role": "pains_trap",
+      "comment": "Two catechols. Redox-cycles, chelates metals, and kills cells in a dish for reasons that have nothing to do with the target. This is the Tab-2 trap."
+    },
+    {
+      "molecule_id": "MOL-CAFFEIC-ACID",
+      "name": "Caffeic acid",
+      "smiles": "O=C(O)/C=C/c1ccc(O)c(O)c1",
+      "expected_formula": "C9H8O4",
+      "compound_class": "hydroxycinnamic acid",
+      "occurs_in_genera": ["Thymus", "Artemisia"],
+      "role": "pains_trap",
+      "comment": "Catechol again - same interference mechanism, smaller molecule."
+    },
+    {
+      "molecule_id": "MOL-THYMOL",
+      "name": "Thymol",
+      "smiles": "Cc1ccc(C(C)C)c(O)c1",
+      "expected_formula": "C10H14O",
+      "compound_class": "monoterpene phenol",
+      "occurs_in_genera": ["Thymus"],
+      "role": "known_rediscovery",
+      "comment": "Essential-oil component; too small and too promiscuous to be a lead."
+    },
+    {
+      "molecule_id": "MOL-CARVACROL",
+      "name": "Carvacrol",
+      "smiles": "Cc1ccc(C(C)C)cc1O",
+      "expected_formula": "C10H14O",
+      "compound_class": "monoterpene phenol",
+      "occurs_in_genera": ["Thymus"],
+      "role": "known_rediscovery",
+      "comment": "Thymol's isomer - identical mass, different retention time. Good demo of why MS alone is not identification."
+    },
+    {
+      "molecule_id": "MOL-UMBELLIFERONE",
+      "name": "Umbelliferone",
+      "smiles": "O=c1ccc2ccc(O)cc2o1",
+      "expected_formula": "C9H6O3",
+      "compound_class": "coumarin",
+      "occurs_in_genera": ["Ferula"],
+      "role": "known_rediscovery",
+      "comment": "7-hydroxycoumarin, the Apiaceae marker."
+    },
+    {
+      "molecule_id": "MOL-FERULIC-ACID",
+      "name": "Ferulic acid",
+      "smiles": "COc1cc(/C=C/C(=O)O)ccc1O",
+      "expected_formula": "C10H10O4",
+      "compound_class": "hydroxycinnamic acid",
+      "occurs_in_genera": ["Ferula"],
+      "role": "known_rediscovery",
+      "comment": "Guaiacol rather than catechol - notably cleaner than caffeic acid in interference terms."
+    },
+    {
+      "molecule_id": "MOL-FERULENOL",
+      "name": "Ferulenol",
+      "smiles": "CC(C)=CCC/C(C)=C/CC/C(C)=C/Cc1c(O)c2ccccc2oc1=O",
+      "expected_formula": "C24H30O3",
+      "compound_class": "prenylated 4-hydroxycoumarin",
+      "occurs_in_genera": ["Ferula"],
+      "role": "toxicity_guard",
+      "comment": "4-hydroxycoumarin core with a farnesyl chain. Documented hepatotoxicity and anticoagulant activity in Ferula communis - the Tab-2 toxicity story, and a structure well outside any synthetic-drug training set."
+    },
+    {
+      "molecule_id": "MOL-GALLIC-ACID",
+      "name": "Gallic acid",
+      "smiles": "O=C(O)c1cc(O)c(O)c(O)c1",
+      "expected_formula": "C7H6O5",
+      "compound_class": "phenolic acid",
+      "occurs_in_genera": ["Euphorbia"],
+      "role": "known_rediscovery",
+      "comment": "Pyrogallol - the tannin building block, and a classic false positive."
+    },
+    {
+      "molecule_id": "MOL-ELLAGIC-ACID",
+      "name": "Ellagic acid",
+      "smiles": "O=c1oc2c(O)c(O)cc3c(=O)oc4c(O)c(O)cc1c4c23",
+      "expected_formula": "C14H6O8",
+      "compound_class": "ellagitannin aglycone",
+      "occurs_in_genera": ["Euphorbia"],
+      "role": "pains_trap",
+      "comment": "Aggregator-prone polyphenol; poor solubility and strong assay interference."
+    }
+  ]
+}
