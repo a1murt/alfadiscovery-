@@ -1,0 +1,68 @@
+{
+  "_comment": [
+    "The (target, ligand) pairs that Tab 3 must answer instantly, with no network call.",
+    "apps/api/scripts/precompute_demo.py runs each one against the live Boltz-2 endpoint",
+    "once and stores the complex; after that the demo serves them from disk.",
+    "",
+    "This list is data, not code, so the project's biology lead can change it without",
+    "touching Python. Removing a pair does not break anything - Tab 3 falls back to a",
+    "live call, or to an honest empty state when no provider is configured.",
+    "",
+    "Ligands are given either as molecule_id (a curated reference compound) or as",
+    "peak_id (a proposed structure from a plant dossier). A peak_id ligand is a",
+    "STRUCTURAL HYPOTHESIS - the complex is 'our best guess docked into the target',",
+    "and Tab 3 must keep saying so."
+  ],
+  "pairs": [
+    {
+      "target_id": "TGT-EGFR",
+      "peak_id": "ART-P07",
+      "why": "The headline shot: the Artemisia novel hit against the flagship NSCLC target."
+    },
+    {
+      "target_id": "TGT-CDK2",
+      "peak_id": "ART-P07",
+      "why": "Same hit, broad proliferative target - lets the operator compare selectivity."
+    },
+    {
+      "target_id": "TGT-STAT3",
+      "peak_id": "ART-P07",
+      "why": "STAT3 is the classic sesquiterpene-lactone target; the alpha-methylene-gamma-lactone is the reason to look."
+    },
+    {
+      "target_id": "TGT-JAK2",
+      "peak_id": "ART-P07",
+      "why": "Upstream of STAT3 - the pair is what makes a pathway argument possible on screen."
+    },
+    {
+      "target_id": "TGT-BCL2",
+      "peak_id": "ART-P07",
+      "why": "A protein-protein interface, so a weak score here is the honest expectation, not a failure."
+    },
+    {
+      "target_id": "TGT-EGFR",
+      "molecule_id": "MOL-ARTEMISININ",
+      "why": "The known reference beside the novel hit. An approved drug's score calibrates the eye."
+    },
+    {
+      "target_id": "TGT-STAT3",
+      "molecule_id": "MOL-ARTEMISININ",
+      "why": "Same calibration on the target where the novel hit is expected to do best."
+    },
+    {
+      "target_id": "TGT-EGFR",
+      "peak_id": "FER-P01",
+      "why": "Toxicity-guard storyline: a plausible binder that the ADMET gate still flags."
+    },
+    {
+      "target_id": "TGT-STAT3",
+      "peak_id": "FER-P01",
+      "why": "Second target for the same compound, so 'good affinity, bad safety' is not a one-off."
+    },
+    {
+      "target_id": "TGT-EGFR",
+      "molecule_id": "MOL-THYMOL",
+      "why": "PAINS-trap storyline: a small phenol. A weak, unconvincing complex is the point."
+    }
+  ]
+}
