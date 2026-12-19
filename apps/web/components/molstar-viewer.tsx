@@ -24,6 +24,17 @@ export interface MolstarViewerProps {
   className?: string;
   /** When set, only the indices in this set are rendered. */
   visibleRanks?: Set<number>;
+  /**
+   * A single file holding the whole protein-ligand complex, as Boltz-2 returns
+   * it. This is a different shape of result from `receptorUrl` + `poseSdfs`,
+   * which assume docking: there the protein and the ligand arrive separately and
+   * the ligand has several ranked poses. A co-folded complex is one structure
+   * with the ligand already inside it, so it needs its own load path and its own
+   * format - `receptorUrl` is hard-wired to parse as PDB and would fail here.
+   */
+  complexUrl?: string;
+  /** Format of `complexUrl`; Boltz-2 emits mmCIF. */
+  complexFormat?: "mmcif" | "pdb";
 }
 
 export function MolstarViewer({
@@ -31,6 +42,8 @@ export function MolstarViewer({
   poseSdfs,
   className,
   visibleRanks,
+  complexUrl,
+  complexFormat = "mmcif",
 }: MolstarViewerProps) {
   const ref = useRef<HTMLDivElement | null>(null);
   const pluginRef = useRef<PluginUIContext | null>(null);
@@ -82,6 +95,21 @@ export function MolstarViewer({
     async function load() {
       if (!plugin) return;
       await plugin.clear();
+      if (complexUrl) {
+        // One download, one trajectory, the default preset. The preset gives the
+        // protein a cartoon and the ligand a ball-and-stick automatically,
+        // because the ligand is a separate entity inside the same file.
+        const data = await plugin.builders.data.download(
+          { url: complexUrl, isBinary: false },
+          { state: { isGhost: false } },
+        );
+        const traj = await plugin.builders.structure.parseTrajectory(
+          data,
+          complexFormat,
+        );
+        await plugin.builders.structure.hierarchy.applyPreset(traj, "default");
+        return;
+      }
       if (receptorUrl) {
         const data = await plugin.builders.data.download(
           { url: receptorUrl, isBinary: false },
@@ -126,7 +154,7 @@ export function MolstarViewer({
     return () => {
       cancelled = true;
     };
-  }, [receptorUrl, poseSdfs, visibleRanks]);
+  }, [receptorUrl, poseSdfs, visibleRanks, complexUrl, complexFormat]);
 
   return (
     <div className={className} style={{ position: "relative" }}>
