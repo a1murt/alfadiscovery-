@@ -1,0 +1,61 @@
+run_id,method,temperature_c,pressure_bar,time_min,solvent,ethanol_fraction,solid_liquid_ratio,ultrasound_power_w,co_solvent_pct,particle_size_mm,ph,bioactive_mg_per_g,yield_pct,purity_pct,thermal_ceiling_c,data_origin
+LAM-R01,ultrasound_assisted,29.3,1.0,239.0,ethanol/water,0.637,0.2,430.0,0.0,0.8,4.8,16.028,8.14,69.87,80.0,synthetic_rsm_v1
+LAM-R02,supercritical_co2,79.6,126.4,23.0,CO2 + ethanol,0.086,0.09,0.0,1.9,2.0,6.8,2.959,2.7,43.38,80.0,synthetic_rsm_v1
+LAM-R03,maceration,24.6,1.0,216.0,ethanol/water,0.408,0.179,0.0,0.0,1.82,5.5,6.051,5.88,56.94,80.0,synthetic_rsm_v1
+LAM-R04,soxhlet,106.2,1.0,38.0,ethanol/water,0.713,0.167,0.0,0.0,0.83,4.1,1.992,11.56,30.78,80.0,synthetic_rsm_v1
+LAM-R05,ultrasound_assisted,43.7,1.0,106.0,ethanol/water,0.126,0.151,136.0,0.0,0.56,7.5,5.992,6.9,42.92,80.0,synthetic_rsm_v1
+LAM-R06,supercritical_co2,48.7,164.0,45.0,CO2 + ethanol,0.036,0.189,0.0,14.3,1.8,8.6,3.882,3.06,46.88,80.0,synthetic_rsm_v1
+LAM-R07,maceration,43.8,1.0,182.0,ethanol/water,0.614,0.113,0.0,0.0,0.93,9.4,9.39,8.23,61.41,80.0,synthetic_rsm_v1
+LAM-R08,soxhlet,95.7,1.0,219.0,ethanol/water,0.98,0.156,0.0,0.0,1.42,4.5,3.03,16.3,18.74,80.0,synthetic_rsm_v1
+LAM-R09,ultrasound_assisted,30.6,1.0,92.0,ethanol/water,0.229,0.042,599.0,0.0,0.65,5.9,7.555,7.06,52.9,80.0,synthetic_rsm_v1
+LAM-R10,supercritical_co2,53.2,151.9,228.0,CO2 + ethanol,0.024,0.168,0.0,3.2,1.14,8.5,6.302,6.49,40.72,80.0,synthetic_rsm_v1
+LAM-R11,maceration,25.4,1.0,202.0,ethanol/water,0.656,0.072,0.0,0.0,0.99,9.1,7.313,6.15,61.22,80.0,synthetic_rsm_v1
+LAM-R12,soxhlet,101.3,1.0,58.0,ethanol/water,0.827,0.185,0.0,0.0,0.26,4.0,2.679,11.67,26.49,80.0,synthetic_rsm_v1
+LAM-R13,ultrasound_assisted,62.2,1.0,131.0,ethanol/water,0.699,0.103,499.0,0.0,0.48,4.6,19.048,11.6,61.34,80.0,synthetic_rsm_v1
+LAM-R14,supercritical_co2,45.6,315.6,144.0,CO2 + ethanol,0.17,0.025,0.0,11.3,1.19,7.9,7.666,7.38,50.29,80.0,synthetic_rsm_v1
+LAM-R15,maceration,35.0,1.0,180.0,ethanol/water,0.423,0.162,0.0,0.0,2.37,8.3,7.178,6.8,57.42,80.0,synthetic_rsm_v1
+LAM-R16,soxhlet,105.5,1.0,138.0,ethanol/water,0.45,0.115,0.0,0.0,0.53,4.4,4.178,25.08,33.0,80.0,synthetic_rsm_v1
+LAM-R17,ultrasound_assisted,36.1,1.0,95.0,ethanol/water,0.279,0.044,531.0,0.0,0.62,5.8,9.155,7.99,55.47,80.0,synthetic_rsm_v1
+LAM-R18,supercritical_co2,43.3,275.2,56.0,CO2 + ethanol,0.2,0.036,0.0,1.5,1.03,5.3,4.48,4.79,56.71,80.0,synthetic_rsm_v1
+LAM-R19,maceration,39.0,1.0,121.0,ethanol/water,0.348,0.178,0.0,0.0,1.38,5.1,5.614,5.89,55.05,80.0,synthetic_rsm_v1
+LAM-R20,soxhlet,95.2,1.0,44.0,ethanol/water,0.793,0.188,0.0,0.0,0.96,9.3,2.745,9.53,30.04,80.0,synthetic_rsm_v1
+LAM-R21,ultrasound_assisted,45.2,1.0,65.0,ethanol/water,0.464,0.039,200.0,0.0,2.21,5.9,10.236,8.31,73.11,80.0,synthetic_rsm_v1
+LAM-R22,supercritical_co2,56.4,108.5,156.0,CO2 + ethanol,0.121,0.096,0.0,7.1,1.32,5.2,6.799,7.75,42.61,80.0,synthetic_rsm_v1
+LAM-R23,maceration,37.2,1.0,225.0,ethanol/water,0.29,0.121,0.0,0.0,1.05,9.0,5.663,7.05,44.83,80.0,synthetic_rsm_v1
+LAM-R24,soxhlet,83.6,1.0,127.0,ethanol/water,0.717,0.027,0.0,0.0,0.75,3.8,13.146,22.29,31.94,80.0,synthetic_rsm_v1
+LAM-R25,ultrasound_assisted,66.9,1.0,62.0,ethanol/water,0.545,0.068,452.0,0.0,0.74,5.1,17.377,9.4,64.38,80.0,synthetic_rsm_v1
+LAM-R26,supercritical_co2,73.8,85.0,117.0,CO2 + ethanol,0.054,0.052,0.0,12.0,0.33,4.9,7.596,7.35,38.89,80.0,synthetic_rsm_v1
+LAM-R27,maceration,38.6,1.0,73.0,ethanol/water,0.757,0.055,0.0,0.0,2.13,6.8,4.938,5.06,55.17,80.0,synthetic_rsm_v1
+LAM-R28,soxhlet,89.1,1.0,189.0,ethanol/water,0.924,0.155,0.0,0.0,0.37,5.6,4.396,15.68,21.37,80.0,synthetic_rsm_v1
+LAM-R29,ultrasound_assisted,35.3,1.0,71.0,ethanol/water,0.874,0.117,148.0,0.0,1.71,7.3,5.381,5.39,51.52,80.0,synthetic_rsm_v1
+LAM-R30,supercritical_co2,39.0,226.1,89.0,CO2 + ethanol,0.067,0.058,0.0,13.8,1.92,6.6,4.935,5.01,45.66,80.0,synthetic_rsm_v1
+LAM-R31,maceration,32.4,1.0,163.0,ethanol/water,0.482,0.083,0.0,0.0,1.95,7.8,7.712,6.77,62.9,80.0,synthetic_rsm_v1
+LAM-R32,soxhlet,82.5,1.0,28.0,ethanol/water,0.94,0.125,0.0,0.0,0.39,3.7,2.573,5.63,26.36,80.0,synthetic_rsm_v1
+LAM-R33,ultrasound_assisted,61.6,1.0,196.0,ethanol/water,0.201,0.06,511.0,0.0,1.44,7.8,10.299,12.86,42.16,80.0,synthetic_rsm_v1
+LAM-R34,supercritical_co2,37.7,121.4,167.0,CO2 + ethanol,0.166,0.134,0.0,5.3,2.32,4.3,5.902,6.22,47.8,80.0,synthetic_rsm_v1
+LAM-R35,maceration,34.3,1.0,235.0,ethanol/water,0.596,0.063,0.0,0.0,1.64,7.2,8.847,7.81,62.33,80.0,synthetic_rsm_v1
+LAM-R36,soxhlet,98.8,1.0,174.0,ethanol/water,0.167,0.078,0.0,0.0,0.47,9.3,2.976,22.32,19.91,80.0,synthetic_rsm_v1
+LAM-R37,ultrasound_assisted,41.5,1.0,111.0,ethanol/water,0.116,0.033,183.0,0.0,1.76,6.2,5.635,7.34,44.94,80.0,synthetic_rsm_v1
+LAM-R38,supercritical_co2,31.1,335.4,37.0,CO2 + ethanol,0.153,0.069,0.0,11.0,1.12,7.2,3.327,2.59,56.75,80.0,synthetic_rsm_v1
+LAM-R39,maceration,21.9,1.0,142.0,ethanol/water,0.57,0.16,0.0,0.0,2.17,3.8,6.375,5.3,70.08,80.0,synthetic_rsm_v1
+LAM-R40,soxhlet,72.4,1.0,210.0,ethanol/water,0.238,0.17,0.0,0.0,2.3,3.5,8.968,17.34,24.82,80.0,synthetic_rsm_v1
+LAM-R41,ultrasound_assisted,57.2,1.0,151.0,ethanol/water,0.895,0.088,561.0,0.0,2.46,8.9,10.177,9.78,46.09,80.0,synthetic_rsm_v1
+LAM-R42,supercritical_co2,39.8,194.4,229.0,CO2 + ethanol,0.087,0.174,0.0,1.1,1.23,8.8,5.198,6.09,41.33,80.0,synthetic_rsm_v1
+LAM-R43,maceration,39.7,1.0,82.0,ethanol/water,0.153,0.047,0.0,0.0,0.3,7.4,3.082,4.87,44.56,80.0,synthetic_rsm_v1
+LAM-R44,soxhlet,97.1,1.0,32.0,ethanol/water,0.488,0.146,0.0,0.0,0.88,4.9,3.433,9.69,37.4,80.0,synthetic_rsm_v1
+LAM-R45,ultrasound_assisted,52.4,1.0,209.0,ethanol/water,0.035,0.148,387.0,0.0,1.57,5.5,7.346,8.3,39.32,80.0,synthetic_rsm_v1
+LAM-R46,supercritical_co2,57.9,321.2,206.0,CO2 + ethanol,0.183,0.195,0.0,5.1,2.27,8.0,8.432,8.02,45.06,80.0,synthetic_rsm_v1
+LAM-R47,maceration,33.8,1.0,98.0,ethanol/water,0.522,0.083,0.0,0.0,1.59,6.0,7.236,6.05,71.41,80.0,synthetic_rsm_v1
+LAM-R48,soxhlet,82.8,1.0,85.0,ethanol/water,0.771,0.022,0.0,0.0,2.49,7.7,7.078,15.11,31.47,80.0,synthetic_rsm_v1
+LAM-R49,ultrasound_assisted,44.3,1.0,78.0,ethanol/water,0.68,0.124,361.0,0.0,1.29,6.6,13.252,7.71,68.09,80.0,synthetic_rsm_v1
+LAM-R50,supercritical_co2,36.3,99.9,20.0,CO2 + ethanol,0.174,0.075,0.0,7.7,0.23,9.0,2.171,1.75,54.46,80.0,synthetic_rsm_v1
+LAM-R51,maceration,43.5,1.0,171.0,ethanol/water,0.51,0.104,0.0,0.0,1.53,7.0,8.82,8.38,59.66,80.0,synthetic_rsm_v1
+LAM-R52,soxhlet,71.2,1.0,148.0,ethanol/water,0.307,0.142,0.0,0.0,1.27,8.7,9.875,18.05,29.58,80.0,synthetic_rsm_v1
+LAM-R53,ultrasound_assisted,68.6,1.0,104.0,ethanol/water,0.326,0.138,369.0,0.0,0.69,6.4,12.899,10.47,53.13,80.0,synthetic_rsm_v1
+LAM-R54,supercritical_co2,44.7,134.8,159.0,CO2 + ethanol,0.029,0.192,0.0,10.2,2.11,6.2,6.518,5.42,39.99,80.0,synthetic_rsm_v1
+LAM-R55,maceration,32.8,1.0,187.0,ethanol/water,0.073,0.03,0.0,0.0,1.87,8.3,3.194,5.3,36.19,80.0,synthetic_rsm_v1
+LAM-R56,soxhlet,71.7,1.0,193.0,ethanol/water,0.397,0.098,0.0,0.0,2.01,6.4,13.006,19.68,32.84,80.0,synthetic_rsm_v1
+LAM-R57,ultrasound_assisted,63.0,1.0,113.0,ethanol/water,0.139,0.136,109.0,0.0,2.41,6.9,7.13,9.97,41.7,80.0,synthetic_rsm_v1
+LAM-R58,supercritical_co2,63.4,178.8,50.0,CO2 + ethanol,0.022,0.093,0.0,6.9,1.66,4.1,4.555,4.14,44.21,80.0,synthetic_rsm_v1
+LAM-R59,maceration,41.5,1.0,130.0,ethanol/water,0.951,0.11,0.0,0.0,2.06,8.1,3.635,4.94,40.4,80.0,synthetic_rsm_v1
+LAM-R60,soxhlet,86.0,1.0,17.0,ethanol/water,0.627,0.13,0.0,0.0,1.49,4.3,3.149,4.89,37.92,80.0,synthetic_rsm_v1
