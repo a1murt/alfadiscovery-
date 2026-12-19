@@ -24,9 +24,21 @@
 #   docker compose -f docker-compose.demo.yml up demo-api demo-web
 #   docker compose -f docker-compose.demo.yml --profile precompute run --rm precompute
 #
+# WHAT IS PUBLISHED, AND WHAT IS NOT
+# Only the web UI is on the network. The API and the MCP server bind to
+# loopback, so they are reachable from the host for debugging and from each
+# other over the compose network, but not from the room's wifi. That matters
+# because this demo has no login: whoever can open a port can call every
+# endpoint on it. Read-only endpoints are fine to expose; live Boltz-2 is not,
+# because it spends the project's free NIM quota - the same quota the demo
+# itself needs an hour later. Loopback is the second line. The first is
+# DEMO_ALLOW_LIVE_INFERENCE, which is off here, so even a request that reaches
+# the UI cannot trigger a paid call.
+#
 # NGC_API_KEY is read from the host environment and is never baked into an
-# image, written to a log, or exposed to the browser: it reaches only demo-api,
-# which is the sole process that talks to NVIDIA.
+# image, written to a log, or exposed to the browser. It reaches the two
+# services that can call NVIDIA - demo-api and demo-mcp - and with live
+# inference disabled neither of them will.
 
 services:
   demo-api:
@@ -39,8 +51,12 @@ services:
       # nothing else holds VRAM - see docs/alfa_demo_runbook.md.
       STRUCTURAL_PROVIDER: ${STRUCTURAL_PROVIDER:-nim_cloud}
       NGC_API_KEY: ${NGC_API_KEY:-}
+      # Off unless an operator turns it on for this run. See the header.
+      DEMO_ALLOW_LIVE_INFERENCE: ${DEMO_ALLOW_LIVE_INFERENCE:-false}
     ports:
-      - "8000:8000"
+      # Loopback: demo-web reaches it as demo-api:8000 over the compose
+      # network, and a developer can curl it, but the room cannot.
+      - "127.0.0.1:8000:8000"
     volumes:
       # Read-only: the demo has no write path, and the container should not be
       # able to invent one. The precompute container owns the writes.
@@ -56,8 +72,15 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
     environment:
-      NEXT_PUBLIC_API_BASE: http://demo-api:8000/v1
+      # The rewrite target, read by next.config.ts in the web CONTAINER, which
+      # can resolve demo-api. NEXT_PUBLIC_API_BASE must not be set to it: that
+      # variable is inlined into the browser bundle, and a browser on the host
+      # cannot resolve a compose service name. Left unset, the client falls
+      # back to the relative /api prefix and the rewrite does the rest.
+      API_PROXY_TARGET: http://demo-api:8000
     ports:
+      # The one service meant to be seen. Read-only, holds no credential, and
+      # cannot reach live inference while the gate above is closed.
       - "3000:3000"
     depends_on:
       demo-api:
@@ -76,8 +99,12 @@ services:
       DEMO_DATA_DIR: /data/demo
       STRUCTURAL_PROVIDER: ${STRUCTURAL_PROVIDER:-nim_cloud}
       NGC_API_KEY: ${NGC_API_KEY:-}
+      DEMO_ALLOW_LIVE_INFERENCE: ${DEMO_ALLOW_LIVE_INFERENCE:-false}
     ports:
-      - "8765:8765"
+      # Loopback. FastMCP's HTTP transport has no authentication here, and the
+      # tools it exposes include the one paid operation in the build, so an MCP
+      # client runs on this host or it does not reach the server.
+      - "127.0.0.1:8765:8765"
     volumes:
       - ./data/demo:/data/demo:ro
 
