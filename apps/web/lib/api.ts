@@ -35,7 +35,13 @@ function genRequestId(): string {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
-async function request<T>(
+/**
+ * The single HTTP path to the backend: one place that stamps the request id,
+ * normalises error bodies and validates the response against its schema.
+ * Exported so feature clients (see `demo-api.ts`) reuse it rather than growing a
+ * second fetch wrapper that forgets the request id and swallows a parse failure.
+ */
+export async function request<T>(
   path: string,
   schema: z.ZodSchema<T>,
   init: RequestInit = {},
