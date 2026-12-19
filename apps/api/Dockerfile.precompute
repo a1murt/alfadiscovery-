@@ -1,0 +1,57 @@
+# The offline precompute stack: the only image in the demo that carries torch.
+#
+# It exists to keep torch OUT of the serving image. ADMET-AI pulls torch,
+# chemprop and a DrugBank reference set - several gigabytes that the API has no
+# use for, because by the time a request arrives the predictions are already
+# JSON on disk. Shipping them together would mean a slower cold start, a larger
+# attack surface, and a serving process holding VRAM it never needs.
+#
+# This image runs to completion and exits. It is not a service.
+#
+#   docker compose -f docker-compose.demo.yml --profile precompute run --rm precompute
+FROM python:3.12-slim AS base
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    UV_LINK_MODE=copy
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential \
+        curl \
+        libxrender1 \
+        libxext6 \
+        libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+ADD https://astral.sh/uv/install.sh /tmp/uv-install.sh
+RUN sh /tmp/uv-install.sh && \
+    mv /root/.local/bin/uv /usr/local/bin/uv && \
+    rm /tmp/uv-install.sh
+
+WORKDIR /app
+
+COPY pyproject.toml uv.lock /app/
+COPY apps/api/pyproject.toml /app/apps/api/pyproject.toml
+COPY packages/chem/pyproject.toml /app/packages/chem/pyproject.toml
+COPY packages/clients/pyproject.toml /app/packages/clients/pyproject.toml
+
+COPY apps/api /app/apps/api
+COPY packages /app/packages
+
+RUN uv sync --package api --frozen --no-dev
+
+# ADMET-AI on top of the synced environment rather than in the workspace
+# manifest: it is needed by this image alone, and adding it to apps/api would
+# drag torch into the serving image through the shared lockfile.
+#
+# CPU-only torch. The A10 belongs to whatever is co-folding; a precompute pass
+# over fourteen molecules does not need it and must not contend for it.
+RUN uv pip install --python /app/.venv/bin/python \
+        --extra-index-url https://download.pytorch.org/whl/cpu \
+        "admet-ai>=1.3.0"
+
+ENV PATH="/app/.venv/bin:$PATH"
+WORKDIR /app/apps/api
+
+CMD ["python", "scripts/precompute_demo.py"]

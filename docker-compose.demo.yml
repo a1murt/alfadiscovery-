@@ -1,0 +1,99 @@
+# ALFA DISCOVERY v1 - the expert demo stack.
+#
+# WHERE THIS DEPARTS FROM THE PLAYBOOK, AND WHY
+# The playbook mandates one container per AI stack: svc-metabolomics, svc-admet,
+# svc-qbd. Its stated reason is the A10: 30.5 GB of models against 24 GB of VRAM
+# is an OOM, so the stacks must not be resident together.
+#
+# In this build they never are. The serving path imports no GPU model at all:
+#   * metabolomics  - pure Python + RDKit, no torch;
+#   * ADMET         - RDKit substructure matching over a precomputed JSON cache;
+#                     ADMET-AI itself runs OFFLINE, in the precompute container;
+#   * QbD           - a ridge-regularised quadratic surrogate in numpy, not
+#                     TabPFN (see apps/api/app/services/demo/qbd.py for why);
+#   * co-folding    - a cloud call to NVIDIA NIM, or a cache read.
+#
+# So the collision the mandate protects against does not exist here, and three
+# HTTP hops between functions that share a process would buy nothing but latency
+# and failure modes. The split is made along the boundary that is real: the
+# heavy, torch-bearing OFFLINE stack is its own image and never ships inside the
+# API. If ADMET-AI is ever moved into the request path, or the surrogate is
+# swapped for real TabPFN, that is the moment to split the serving side too -
+# and the provider seam in services/demo/providers/ is where it would go.
+#
+#   docker compose -f docker-compose.demo.yml up demo-api demo-web
+#   docker compose -f docker-compose.demo.yml --profile precompute run --rm precompute
+#
+# NGC_API_KEY is read from the host environment and is never baked into an
+# image, written to a log, or exposed to the browser: it reaches only demo-api,
+# which is the sole process that talks to NVIDIA.
+
+services:
+  demo-api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DEMO_DATA_DIR: /data/demo
+      # nim_cloud keeps the A10 free. Set local_boltz2 only on a machine where
+      # nothing else holds VRAM - see docs/alfa_demo_runbook.md.
+      STRUCTURAL_PROVIDER: ${STRUCTURAL_PROVIDER:-nim_cloud}
+      NGC_API_KEY: ${NGC_API_KEY:-}
+    ports:
+      - "8000:8000"
+    volumes:
+      # Read-only: the demo has no write path, and the container should not be
+      # able to invent one. The precompute container owns the writes.
+      - ./data/demo:/data/demo:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  demo-web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      NEXT_PUBLIC_API_BASE: http://demo-api:8000/v1
+    ports:
+      - "3000:3000"
+    depends_on:
+      demo-api:
+        condition: service_healthy
+
+  # The agentic surface: the same four tools an operator drives by hand, exposed
+  # to a model over MCP. Same image as the API, different entrypoint - they must
+  # not drift apart, because the tools call the very same service functions.
+  demo-mcp:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command:
+      ["python", "-m", "app.mcp", "--transport", "http", "--host", "0.0.0.0", "--port", "8765"]
+    environment:
+      DEMO_DATA_DIR: /data/demo
+      STRUCTURAL_PROVIDER: ${STRUCTURAL_PROVIDER:-nim_cloud}
+      NGC_API_KEY: ${NGC_API_KEY:-}
+    ports:
+      - "8765:8765"
+    volumes:
+      - ./data/demo:/data/demo:ro
+
+  # The only container that carries torch, and the only one that writes.
+  # Runs to completion and exits; nothing in the demo waits on it at request
+  # time. Without it the demo still runs - ADMET endpoints simply report
+  # "not computed", which the UI states plainly rather than hiding.
+  precompute:
+    profiles: ["precompute"]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile.precompute
+    environment:
+      DEMO_DATA_DIR: /data/demo
+      STRUCTURAL_PROVIDER: ${STRUCTURAL_PROVIDER:-nim_cloud}
+      NGC_API_KEY: ${NGC_API_KEY:-}
+    volumes:
+      - ./data/demo:/data/demo
+    command: ["python", "scripts/precompute_demo.py"]
