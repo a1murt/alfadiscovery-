@@ -8,9 +8,13 @@ before the FastAPI app is constructed.
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# config.py lives at <root>/apps/api/app/config.py
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 # Bumping ``PIPELINE_VERSION`` invalidates all cached docking results — treat it
 # as a versioning capstone for ligand prep + docking + rescoring (any change to
@@ -56,6 +60,20 @@ class Settings(BaseSettings):
     # --- Modal worker ---
     modal_app_name: str = Field(default="dockbench-docking", alias="MODAL_APP_NAME")
     modal_function_name: str = Field(default="dock_batch", alias="MODAL_FUNCTION_NAME")
+
+    # --- ALFA DISCOVERY v1 demo ---
+    # Where the curated dossiers, targets and Task-5 matrices live. Absolute by
+    # default so the API does not depend on which directory it was started from.
+    demo_data_dir: Path = Field(
+        default=REPO_ROOT / "data" / "demo", alias="DEMO_DATA_DIR"
+    )
+    # The single switch between the hosted prototyping tier and self-hosted
+    # inference. Nothing outside app/services/demo/providers/ reads it.
+    structural_provider: str = Field(default="nim_cloud", alias="STRUCTURAL_PROVIDER")
+    # Read by the NIM adapter straight from the environment. Declared here only
+    # so a misconfiguration is visible at startup; never logged, never returned
+    # by an endpoint, never passed to the frontend.
+    ngc_api_key: str = Field(default="", alias="NGC_API_KEY", repr=False)
 
     # --- Behavior toggles ---
     pipeline_version: str = Field(default=PIPELINE_VERSION, alias="PIPELINE_VERSION")

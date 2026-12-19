@@ -1,8 +1,11 @@
 from fastapi import APIRouter
 
+from .demo import router as demo_router
 from .screens import router as screens_router
 from .targets import router as targets_router
 
 v1_router = APIRouter(prefix="/v1")
 v1_router.include_router(targets_router, prefix="/targets", tags=["targets"])
 v1_router.include_router(screens_router, prefix="/screens", tags=["screens"])
+# ALFA DISCOVERY v1 interactive demo - read-only, preloaded dossiers only.
+v1_router.include_router(demo_router, prefix="/demo", tags=["demo"])
