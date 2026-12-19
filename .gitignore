@@ -50,3 +50,9 @@ pnpm-debug.log*
 # Misc
 .cache/
 tmp/
+
+# Claude Code session state (worktrees and scheduler locks are per-machine).
+# .claude/launch.json is deliberately NOT ignored: it is a shared dev-server
+# config, the same for everyone on the team.
+.claude/worktrees/
+.claude/scheduled_tasks.lock
