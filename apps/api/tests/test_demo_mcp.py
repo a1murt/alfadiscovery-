@@ -349,3 +349,25 @@ async def test_no_tool_result_leaks_the_credential(monkeypatch):
 
     for payload in payloads:
         assert secret not in payload
+
+
+async def test_an_agent_cannot_spend_the_quota_on_its_own():
+    """`force_live` must be refused by default, for a model as for a browser.
+
+    This tool is reachable over HTTP by anything that can open the port, and a
+    model that decides to "just check whether the live path works" would be
+    spending a quota the demo itself needs. The gate lives on the server, so
+    the tool argument alone cannot open it - and the error says so plainly
+    enough that a model retries with the cache instead of retrying the same
+    call.
+    """
+    async with Client(build_server()) as client:
+        with pytest.raises(ToolError) as excinfo:
+            await client.call_tool(
+                "run_boltz2_demo",
+                {"target_id": "TGT-EGFR", "smiles": "CCO", "force_live": True},
+            )
+
+    message = str(excinfo.value)
+    assert "disabled" in message.lower()
+    assert "force_live=False" in message
