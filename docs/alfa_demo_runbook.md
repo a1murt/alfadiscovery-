@@ -29,7 +29,26 @@ NGC_API_KEY=
 # Where the demo fixtures and the precomputed caches live.
 # Defaults to <repo>/data/demo.
 DEMO_DATA_DIR=
+
+# Whether the "Re-Run Live Inference" button and the MCP tool's force_live
+# argument are honoured. OFF by default, and it should stay off during a
+# demo: live inference is the one operation here that spends the project's
+# free NIM quota and writes to disk, and this build has no login, so
+# whoever can reach the port could otherwise drain the quota the demo runs
+# on. Turn it on deliberately, for the run where you intend to show the
+# live path, and turn it back off.
+DEMO_ALLOW_LIVE_INFERENCE=false
 ```
+
+**The security posture, in one paragraph.** The demo is read-only and
+unauthenticated by design — that is the v1 scope, and it is safe for every
+endpoint except one. `force_live` is the exception: it costs quota and writes a
+cache entry. It is therefore gated twice. First, `DEMO_ALLOW_LIVE_INFERENCE`
+defaults to false, so the REST route answers 403 and the MCP tool raises before
+either resolves a provider. Second, in `docker-compose.demo.yml` the API and the
+MCP server publish on `127.0.0.1` only; just the web UI is on the network. If
+you deploy this anywhere beyond a demo laptop, put the UI behind a reverse proxy
+that authenticates, because nothing in this build does.
 
 **The VRAM note.** `local_boltz2` loads a model that wants roughly 16 GB on its
 own. The A10 has 24 GB. Run it only on a machine where nothing else holds the
