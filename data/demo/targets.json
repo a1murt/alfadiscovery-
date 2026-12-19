@@ -1,0 +1,74 @@
+{
+  "$schema_note": "The five preloaded oncology targets of ALFA DISCOVERY v1. Each is trimmed to a construct of <=600 aa so it fits the Boltz-2 payload guardrail. Sequences are NOT stored here: scripts/seed_demo.py fetches them from UniProt and writes data/demo/sequences/<accession>.fasta, so no sequence in this platform is ever typed from memory.",
+  "honesty_note": "`binding_site_residues` are literature-level annotations entered by hand and marked `literature_annotation_pending_verification`. CLAUDE.md's standing rule is that pocket definitions from memory are not trustworthy, so seed_demo.py re-derives contact residues from the co-crystal ligand of `reference_pdb_ids[0]` and overwrites them; where verification has not run, the UI must present them as annotations, not as a resolved pocket. BCL-2 ships with an empty list because its BH3 groove annotation was not confident enough to write down.",
+  "version": "demo-targets-v1",
+  "boltz_residue_limit": 600,
+  "targets": [
+    {
+      "target_id": "TGT-EGFR",
+      "gene_name": "EGFR",
+      "uniprot_accession": "P00533",
+      "protein_name": "Epidermal growth factor receptor",
+      "domain_label": "kinase domain",
+      "residue_span": [712, 979],
+      "indication": "NSCLC, colorectal and head-and-neck carcinoma",
+      "reference_pdb_ids": ["1M17", "4HJO", "2ITY"],
+      "binding_site_residues": ["L718", "K745", "T790", "M793", "L844", "D855"],
+      "binding_site_source": "literature_annotation_pending_verification",
+      "annotation_note": "T790 is the gatekeeper, M793 the hinge NH, D855 the DFG aspartate. Standard ATP-site description for a type-I inhibitor."
+    },
+    {
+      "target_id": "TGT-CDK2",
+      "gene_name": "CDK2",
+      "uniprot_accession": "P24941",
+      "protein_name": "Cyclin-dependent kinase 2",
+      "domain_label": "full-length kinase",
+      "residue_span": [1, 298],
+      "indication": "Broad proliferative oncology",
+      "reference_pdb_ids": ["1HCK", "1FIN"],
+      "binding_site_residues": ["K33", "F80", "E81", "L83", "D145"],
+      "binding_site_source": "literature_annotation_pending_verification",
+      "annotation_note": "L83 is the hinge residue every CDK2 inhibitor hydrogen-bonds to; F80 the gatekeeper. Full length fits the guardrail without trimming."
+    },
+    {
+      "target_id": "TGT-BCL2",
+      "gene_name": "BCL2",
+      "uniprot_accession": "P10415",
+      "protein_name": "Apoptosis regulator Bcl-2",
+      "domain_label": "BH3-binding groove construct",
+      "residue_span": [1, 207],
+      "indication": "Haematological malignancies",
+      "reference_pdb_ids": ["2O2F"],
+      "binding_site_residues": [],
+      "binding_site_source": null,
+      "annotation_note": "Protein-protein interaction groove rather than an ATP pocket - deliberately left unannotated until seed_demo.py derives the contacts from the co-crystal. An empty list is the honest state; a guessed one is not."
+    },
+    {
+      "target_id": "TGT-JAK2",
+      "gene_name": "JAK2",
+      "uniprot_accession": "O60674",
+      "protein_name": "Tyrosine-protein kinase JAK2",
+      "domain_label": "JH1 kinase domain",
+      "residue_span": [849, 1124],
+      "indication": "Myeloproliferative neoplasms",
+      "reference_pdb_ids": ["2B7A", "3KRR"],
+      "binding_site_residues": ["K882", "M929", "L932", "D994"],
+      "binding_site_source": "literature_annotation_pending_verification",
+      "annotation_note": "L932 hinge, M929 gatekeeper, D994 DFG. The JH2 pseudokinase domain is deliberately excluded - including it would blow the 600 aa limit.",
+      "exclusion_note": "V617F sits in JH2, outside this construct. A JAK2 demo on this target cannot speak to the V617F mutation."
+    },
+    {
+      "target_id": "TGT-STAT3",
+      "gene_name": "STAT3",
+      "uniprot_accession": "P40763",
+      "protein_name": "Signal transducer and activator of transcription 3",
+      "domain_label": "core fragment (coiled-coil through SH2)",
+      "residue_span": [127, 722],
+      "indication": "Multiple solid tumours",
+      "reference_pdb_ids": ["1BG1"],
+      "binding_site_residues": ["K591", "R609", "S611", "E612", "S613"],
+      "binding_site_source": "literature_annotation_pending_verification",
+      "annotation_note": "The phosphotyrosine-binding SH2 pocket. 596 residues - the construct that fits the guardrail with four residues to spare, and the same span as the 1BG1 crystal."
+    }
+  ]
+}
