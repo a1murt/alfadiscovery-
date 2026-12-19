@@ -213,7 +213,9 @@ def build_server(settings: Settings | None = None) -> FastMCP:
         Serves a cached complex when one exists. `force_live=True` calls the
         hosted Boltz-2 endpoint instead: that takes tens of seconds and consumes
         the project's free inference quota, so prefer the cache unless the point
-        is to show that the live path works.
+        is to show that the live path works. The server may refuse it outright -
+        live inference is off unless an operator enabled it, and asking again
+        will not change that.
 
         Hard limits, enforced before anything runs: at most 128 heavy atoms in the
         ligand, one affinity ligand per call, and a target construct of at most
@@ -236,6 +238,16 @@ def build_server(settings: Settings | None = None) -> FastMCP:
 
         provider = None
         if force_live:
+            # Same gate as the REST route, for the same reason: this tool is
+            # reachable over HTTP by anything that can open the port, and a
+            # model that decides to "just check the live path" would be spending
+            # a quota the demo needs. The operator enables it server-side.
+            if not config.demo_allow_live_inference:
+                raise ToolError(
+                    "Live inference is disabled on this server, so force_live "
+                    "cannot be honoured. Call again with force_live=False to "
+                    "use the pre-computed cache."
+                )
             try:
                 provider = get_provider(config.structural_provider)
             except ValueError as exc:

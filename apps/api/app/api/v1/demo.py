@@ -193,6 +193,20 @@ async def boltz(
 
     provider = None
     if body.force_live:
+        # The only paid operation in a read-only demo, and the only one that
+        # writes. There is no login here, so whoever reaches this port could
+        # otherwise spend the project's free NIM quota and fill the cache
+        # directory at will - and that quota is what the demo itself runs on an
+        # hour later. The server decides, not the request body.
+        if not settings.demo_allow_live_inference:
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "Live inference is disabled on this server. The demo serves "
+                    "pre-computed structures; set DEMO_ALLOW_LIVE_INFERENCE=true "
+                    "to allow re-running Boltz-2 against the NVIDIA endpoint."
+                ),
+            )
         try:
             provider = get_provider(settings.structural_provider)
         except ProviderError as exc:

@@ -108,6 +108,40 @@ class TestAdmetEndpoint:
 
 
 class TestCoFoldingEndpoint:
+    async def test_live_inference_is_refused_unless_the_server_enabled_it(
+        self, client
+    ) -> None:
+        """`force_live` is the one paid operation here, and the demo has no login.
+
+        Without a server-side gate, the "Re-Run Live Inference" button is an
+        unauthenticated spend button for anyone who can reach the port: it burns
+        the project's free NIM quota and writes a cache entry. The refusal must
+        come before the provider is even resolved, and it must name the flag so
+        the operator knows what to turn on.
+        """
+        r = await client.post(
+            "/v1/demo/boltz",
+            json={
+                "target_id": "TGT-EGFR",
+                "molecule_id": "MOL-APIGENIN",
+                "force_live": True,
+            },
+        )
+        assert r.status_code == 403
+        assert "DEMO_ALLOW_LIVE_INFERENCE" in r.json()["detail"]
+
+    async def test_the_cached_path_is_unaffected_by_the_gate(self, client) -> None:
+        """Closing the gate must not break the demo, only the paid path."""
+        r = await client.post(
+            "/v1/demo/boltz",
+            json={
+                "target_id": "TGT-EGFR",
+                "molecule_id": "MOL-APIGENIN",
+                "force_live": False,
+            },
+        )
+        assert r.status_code == 200
+
     async def test_cache_miss_is_an_honest_empty_state(self, client) -> None:
         """No structure, no invention.
 

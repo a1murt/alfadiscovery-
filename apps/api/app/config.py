@@ -74,6 +74,19 @@ class Settings(BaseSettings):
     # so a misconfiguration is visible at startup; never logged, never returned
     # by an endpoint, never passed to the frontend.
     ngc_api_key: str = Field(default="", alias="NGC_API_KEY", repr=False)
+    # Whether `force_live=true` is honoured at all. OFF by default.
+    #
+    # Live inference is the one operation in this read-only demo that costs
+    # something: it spends the project's free NIM quota and writes a new file
+    # into the cache. The demo itself has no login, so without this flag the
+    # "Re-Run Live Inference" button is an unauthenticated spend button for
+    # anyone who can reach the port - and the quota it drains is the same one
+    # the demo needs an hour later. Cache-first is the design; this makes
+    # cache-only the default and live a decision the operator makes on the
+    # server, not a field the client can set.
+    demo_allow_live_inference: bool = Field(
+        default=False, alias="DEMO_ALLOW_LIVE_INFERENCE"
+    )
 
     # --- Behavior toggles ---
     pipeline_version: str = Field(default=PIPELINE_VERSION, alias="PIPELINE_VERSION")
