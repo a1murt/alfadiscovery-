@@ -84,3 +84,52 @@
     font-feature-settings: "rlig" 1, "calt" 1;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Data-visualisation tokens for the expert demo.
+
+   Three categorical slots, not eight. For scatter and for a stem plot whose
+   colours interleave along the x axis, every pair of series can end up adjacent
+   on screen, and the validated all-pairs limit of this palette is three slots -
+   a fourth puts yellow next to orange, which fails the colour-vision floor.
+   The fourth peak verdict therefore does NOT get a series colour: a known
+   rediscovery is the baseline case, so it takes recessive grey and recedes,
+   which is also what it should do visually.
+
+   Slot order is attention order, and it is fixed, never cycled:
+     1 blue  - novel and drug-like     (the find)
+     2 orange- ambiguous               (might be the find)
+     3 aqua  - novel, not drug-like    (new, but not useful)
+
+   On the light surface orange and aqua sit below 3:1 contrast. That is allowed
+   only with relief: every chart here ships a legend AND the full data table, so
+   identity never rests on colour alone.
+   --------------------------------------------------------------------------- */
+:root {
+  --viz-surface: #ffffff;
+  --viz-ink: #191919;
+  --viz-ink-muted: #666666;
+  --viz-grid: #e7e7e7;
+  --viz-axis: #c2c2c2;
+  --viz-series-1: #257de0;
+  --viz-series-2: #f47230;
+  --viz-series-3: #00b894;
+  --viz-neutral: #9c9c9c;
+  --viz-status-good: #0aac23;
+  --viz-status-warning: #fbb315;
+  --viz-status-serious: #f18a59;
+  --viz-status-critical: #dc3c3d;
+}
+
+.dark {
+  --viz-surface: #191919;
+  --viz-ink: #efefef;
+  --viz-ink-muted: #9c9c9c;
+  --viz-grid: #303030;
+  --viz-axis: #474747;
+  --viz-series-1: #338ced;
+  --viz-series-2: #e76624;
+  --viz-series-3: #00a888;
+  --viz-neutral: #666666;
+  /* The status four are fixed, never themed: they all clear 3:1 on #191919. */
+}
