@@ -18,10 +18,42 @@ Caddy basic-auth gate, `admin` / a shared password) and `deploy/Caddyfile` on
 the `deploy/alfadiscovery-kz` branch (which routes the apex to `web:3000`, the
 Next.js app, and contains no basic auth at all).
 
-**Conclusion: the Caddyfile running on the host has diverged from the one in
-git.** Someone repointed the apex at Phytopharm and dropped the auth gate after
-that branch was last pushed. Nothing in this repository tells you what the live
-file now contains.
+**The Caddyfile running on the host has diverged from the one in git**, and the
+divergence is deliberate. `git diff deploy/Caddyfile` on the host shows the
+header comment rewritten and the routing inverted:
+
+```
+-# alfadiscovery.kz             -> AlfaDiscovery (Next.js web + FastAPI api), public.
+-# phytopharm.alfadiscovery.kz  -> the sibling Phytopharm web stack.
++# alfadiscovery.kz, phytopharm.alfadiscovery.kz -> Phytopharm web stack (public).
++# 192.168.124.23 (LAN/VPN)                      -> AlfaDiscovery (Next.js web + FastAPI api).
+```
+
+So Phytopharm was promoted to the public apex on purpose and AlfaDiscovery was
+demoted to LAN-only. The basic-auth gate is absent from both versions, so it was
+removed earlier still. The live file is uncommitted and exists only on the host;
+back it up before any branch operation.
+
+### The host is shared
+
+57 containers run there, belonging to `delegat-taskflow`, `zhan`,
+`phytopharm-web`, `neuroguard`, `phoenix-demo` and others. The full
+`alfadiscovery` stack (8 containers) is up and healthy, and
+`alfadiscovery-caddy-1` owns host ports 80 and 443. Any blunt `docker compose
+down`, or a careless edit to that Caddyfile, reaches other people's projects.
+
+### Moving Phytopharm to a subdomain is blocked outside this repository
+
+`phytopharm.alfadiscovery.kz` is already a site block in the live Caddyfile, but
+it **does not resolve** — `nslookup` returns `Non-existent domain` and `curl`
+cannot connect. There is no wildcard record either. Phytopharm is therefore
+reachable only through the apex today.
+
+The tunnel runs as `cloudflared tunnel --no-autoupdate run` with no `--config`
+and no mounted config file, i.e. it is token-based, so its ingress rules live in
+Cloudflare Zero Trust rather than on the host. Publishing the subdomain needs a
+public-hostname mapping and DNS record added there. **Flipping the apex before
+that exists takes Phytopharm off the internet entirely.**
 
 ## Why this could not be deployed from the development machine
 
@@ -61,27 +93,46 @@ app and its page is a route in the existing Next.js app, so the existing
 `docker-compose.prod.yml` already builds both; only `api` and `web` need to be
 rebuilt.
 
+Two things make the obvious procedure wrong. The host **cannot fetch from
+GitHub** (`could not read Username for 'https://github.com'`), so the branch has
+to be pushed to it over SSH. And `deploy/` does not exist on the demo branch, so
+`git checkout` in the live work tree would **delete the live Caddyfile** that the
+`caddy` service bind-mounts. Use a worktree instead, and build with the live
+compose file:
+
 ```bash
+# from the development machine
+git push univer-gpu3:/home/admin/alfadiscovery feat/alfa-discovery-v1-demo
+
+# on the host
 cd /home/admin/alfadiscovery
-cp deploy/Caddyfile /home/admin/Caddyfile.live.bak   # see the warning below
-git fetch origin
-git checkout feat/alfa-discovery-v1-demo
-docker compose -f docker-compose.prod.yml --env-file .env.prod build api web
+cp deploy/Caddyfile /home/admin/Caddyfile.live.$(date +%Y%m%d-%H%M%S).bak
+git worktree add -f /home/admin/alfadiscovery-demo feat/alfa-discovery-v1-demo
+cp docker-compose.prod.yml /home/admin/alfadiscovery-demo/
+
+cd /home/admin/alfadiscovery-demo
+docker compose -p alfadiscovery -f docker-compose.prod.yml   --env-file /home/admin/alfadiscovery/.env.prod build api web
+
+cd /home/admin/alfadiscovery
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d api web
-docker compose -f docker-compose.prod.yml --env-file .env.prod logs -f api
 ```
 
-Add to `.env.prod` before building:
+Copying the live compose over the worktree's own copy is not cosmetic. The
+demo branch's version sets
+`NEXT_PUBLIC_API_BASE: ${PUBLIC_API_BASE:-http://192.168.124.23:8010}` — a
+hard-coded LAN address, with `:-` so it also applies when the variable is
+present but empty. Next.js inlines `NEXT_PUBLIC_*` into the browser bundle at
+build time, so building with that file bakes a private IP into the public site.
+The live file uses `${PUBLIC_API_BASE-}`, which yields an empty string and
+relative `/v1/...` calls that Caddy path-routes.
 
-```
-DEMO_ALLOW_LIVE_INFERENCE=false
-STRUCTURAL_PROVIDER=nim_cloud
-NGC_API_KEY=
-```
-
-Leave `DEMO_ALLOW_LIVE_INFERENCE` false. The demo has no login, and that flag
-is the one control that lets an anonymous visitor spend the project's free NIM
-quota and write to the host's disk.
+`.env.prod` needs no demo entries. `docker-compose.prod.yml` does not pass any
+`DEMO_*` variable to the `api` service, so the Pydantic defaults apply:
+`DEMO_ALLOW_LIVE_INFERENCE` false, `STRUCTURAL_PROVIDER` `nim_cloud`, an empty
+`NGC_API_KEY`, and `DEMO_DATA_DIR` at `/app/data/demo`. That is exactly the
+intended posture — cache-only, with the one control that could let an anonymous
+visitor spend the project's NIM quota switched off — and it avoids editing a
+shared production env file.
 
 With no Caddy change at all, the demo then answers at
 `https://alfadiscovery.kz/demo`.
