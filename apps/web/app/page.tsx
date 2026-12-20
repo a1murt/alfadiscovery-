@@ -22,17 +22,17 @@ export default function Home() {
         </p>
         <div className="grid gap-3 text-sm text-muted-foreground sm:grid-cols-3">
           <DiseaseCard
-            efoId="EFO_0000676"
+            efoId="MONDO_0005083"
             name="Psoriasis"
             desc="Autoimmune skin disease"
           />
           <DiseaseCard
-            efoId="EFO_0003060"
+            efoId="MONDO_0005233"
             name="Non-small-cell lung cancer"
             desc="Solid tumour, EGFR-driven"
           />
           <DiseaseCard
-            efoId="EFO_0000270"
+            efoId="MONDO_0004979"
             name="Asthma"
             desc="Chronic airway inflammation"
           />

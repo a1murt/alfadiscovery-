@@ -7,6 +7,12 @@ platform - the response says where its numbers came from.
 
 from __future__ import annotations
 
+import io
+import re
+from collections.abc import Iterator
+
+from openpyxl import load_workbook
+
 
 class TestCatalogue:
     async def test_lists_four_dossiers(self, client) -> None:
@@ -116,8 +122,8 @@ class TestCoFoldingEndpoint:
         Without a server-side gate, the "Re-Run Live Inference" button is an
         unauthenticated spend button for anyone who can reach the port: it burns
         the project's free NIM quota and writes a cache entry. The refusal must
-        come before the provider is even resolved, and it must name the flag so
-        the operator knows what to turn on.
+        come before the provider is even resolved. It is read by a visitor, so
+        it names the state, not the setting; the setting goes to the log.
         """
         r = await client.post(
             "/v1/demo/boltz",
@@ -128,7 +134,8 @@ class TestCoFoldingEndpoint:
             },
         )
         assert r.status_code == 403
-        assert "DEMO_ALLOW_LIVE_INFERENCE" in r.json()["detail"]
+        assert "disabled" in r.json()["detail"]
+        assert "DEMO_ALLOW_LIVE_INFERENCE" not in r.json()["detail"]
 
     async def test_the_cached_path_is_unaffected_by_the_gate(self, client) -> None:
         """Closing the gate must not break the demo, only the paid path."""
@@ -216,3 +223,80 @@ class TestQbDEndpoint:
     async def test_rejects_an_unknown_family(self, client) -> None:
         r = await client.post("/v1/demo/qbd", json={"plant_family": "Rosaceae"})
         assert r.status_code == 422
+
+
+def _texts(node: object, key: str = "") -> Iterator[tuple[str, str]]:
+    """Every (field name, string) pair in a JSON body."""
+    if isinstance(node, dict):
+        for name, value in node.items():
+            yield from _texts(value, name)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _texts(value, key)
+    elif isinstance(node, str):
+        yield key, node
+
+
+class TestPublicWording:
+    """The site must not call itself a demo: not in texts, links or downloads."""
+
+    # Identifiers the page never prints: an enum value and a server-side path.
+    NOT_SHOWN = frozenset({"data_source", "spectra_file"})
+    WORD = re.compile(r"(?<![a-z])demo(?![a-z])", re.IGNORECASE)
+
+    async def test_no_text_sent_to_the_page_says_demo(self, client) -> None:
+        api = "/v1/discovery"
+        catalogue = await client.get(f"{api}/plants")
+        answers = [catalogue, await client.get(f"{api}/targets")]
+        for plant in catalogue.json()["plants"]:
+            plant_id, family = plant["plant_id"], plant["family"]
+            answers += [
+                await client.get(f"{api}/plants/{plant_id}"),
+                await client.post(f"{api}/metabolomics", json={"plant_id": plant_id}),
+                await client.post(f"{api}/qbd", json={"plant_family": family}),
+            ]
+        pair = {"target_id": "TGT-EGFR", "molecule_id": "MOL-APIGENIN"}
+        answers += [
+            await client.post(f"{api}/admet", json={"molecule_id": "MOL-APIGENIN"}),
+            await client.post(f"{api}/boltz", json=pair),
+        ]
+        assert {r.status_code for r in answers} == {200}
+        answers.append(await client.post(f"{api}/boltz", json={**pair, "force_live": True}))
+
+        offenders = [
+            (field, text)
+            for r in answers
+            for field, text in _texts(r.json())
+            if field not in self.NOT_SHOWN and self.WORD.search(text)
+        ]
+        assert offenders == []
+
+    async def test_the_synthetic_label_survives_the_wording_rule(self, client) -> None:
+        """Dropping a word must not drop the disclosure that stood next to it."""
+        for path, body in (
+            ("metabolomics", {"plant_id": "PLT-ARTEMISIA"}),
+            ("qbd", {"plant_family": "Asteraceae"}),
+        ):
+            r = await client.post(f"/v1/discovery/{path}", json=body)
+            notes = r.json()["meta"]["notes"]
+            assert any(note.startswith("SYNTHETIC") for note in notes), path
+
+    async def test_the_workbook_and_its_link_follow_the_same_rule(
+        self, client
+    ) -> None:
+        r = await client.post("/v1/discovery/qbd", json={"plant_family": "Asteraceae"})
+        link = r.json()["xlsx_export_path"]
+        assert link.startswith("/v1/discovery/qbd/export.xlsx?")
+        workbook = await client.get(link)
+        assert workbook.status_code == 200
+
+        book = load_workbook(io.BytesIO(workbook.content))
+        cells = [
+            str(value)
+            for sheet in book
+            for row in sheet.iter_rows(values_only=True)
+            for value in row
+            if value is not None
+        ]
+        assert "Curated preloaded data" in cells
+        assert [text for text in cells if self.WORD.search(text)] == []

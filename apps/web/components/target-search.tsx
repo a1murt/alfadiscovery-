@@ -29,11 +29,11 @@ const MODE_COPY: Record<Mode, { placeholder: string; helper: string; emptyHint: 
       "No matches. Try a UniProt accession (e.g. P00533) or a gene symbol (e.g. EGFR).",
   },
   disease: {
-    placeholder: "Enter a disease (e.g., psoriasis, NSCLC, EFO_0000676)",
+    placeholder: "Enter a disease (e.g., psoriasis, NSCLC, MONDO_0005083)",
     helper:
       "Search Open Targets — pick a disease to see top-ranked druggable targets.",
     emptyHint:
-      "No matches. Try a disease name (e.g. psoriasis) or an EFO ID (e.g. EFO_0000676).",
+      "No matches. Try a disease name (e.g. psoriasis) or an ontology id (e.g. MONDO_0005083).",
   },
 };
 
@@ -73,7 +73,7 @@ export function TargetSearch() {
       router.push(`/targets/${q.toUpperCase()}`);
       return;
     }
-    if (mode === "disease" && /^EFO_\d+$/i.test(q)) {
+    if (mode === "disease" && /^[A-Z]+_\d+$/i.test(q)) {
       router.push(`/diseases/${q.toUpperCase()}`);
       return;
     }

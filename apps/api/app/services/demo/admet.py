@@ -182,10 +182,10 @@ def _assess_ood(
         max_tanimoto_similarity=similarity,
         nearest_training_compound=nearest,
         training_set=(
-            "demo reference library (PROXY - ADMET-AI training similarity not yet computed)"
+            "built-in reference library (PROXY - ADMET-AI training similarity not yet computed)"
         ),
         explanation=(
-            f"Nearest neighbour in the demo reference library is {similarity:.2f} Tanimoto "
+            f"Nearest neighbour in the built-in reference library is {similarity:.2f} Tanimoto "
             "(Morgan r=2, 2048 bits). This is a stand-in for the real applicability-domain "
             "check against the ADMET-AI training set, which the GPU precompute has not run "
             "yet. Plant natural products generally sit outside synthetic-drug chemical "
@@ -194,15 +194,33 @@ def _assess_ood(
     )
 
 
-def _load_precomputed(molecule_id: str | None, data_dir: Path) -> dict | None:
-    """Read GPU-precomputed ADMET for a curated molecule, if the pass has run."""
-    if not molecule_id:
+def _load_precomputed(cache_id: str | None, data_dir: Path) -> dict | None:
+    """Read precomputed ADMET for one structure, if the pass has run.
+
+    ``cache_id`` is a curated molecule_id, or the peak_id of a proposed
+    structure: precompute_demo.py keys both kinds of file the same way, and the
+    two storyline peaks (ART-P07, FER-P01) only ever reach Tab 2 as peaks.
+    """
+    if not cache_id:
         return None
-    path = data_dir / "precomputed" / "admet" / f"{molecule_id}.json"
+    path = data_dir / "precomputed" / "admet" / f"{cache_id}.json"
     if not path.is_file():
         return None
     with path.open(encoding="utf-8") as fh:
         return json.load(fh)
+
+
+# The four endpoints an expert asks for first, keyed by the name the precompute
+# writes (ADMET_COLUMN_MAP in apps/api/scripts/precompute_demo.py). Three files
+# are joined by these strings and none imports another, so they are written down
+# once here and read from here; test_headline_endpoint_names_match_the_precompute_map
+# is what keeps them in step.
+HEADLINE_ENDPOINTS: dict[str, str] = {
+    "hERG channel blockade": "herg",
+    "Drug-induced liver injury": "dili",
+    "Ames mutagenicity": "ames",
+    "Aqueous solubility": "solubility_logs",
+}
 
 
 def _endpoints_from_precompute(precomputed: dict) -> list[AdmetEndpoint]:
@@ -256,16 +274,25 @@ def evaluate(
                 break
 
     # Which dossier does this structure come from? Used by the UI breadcrumb.
+    # A proposed structure has no curated molecule_id, so its peak_id is what the
+    # precompute filed it under.
+    peak_id: str | None = None
     for plant in bundle.plants.values():
-        if any(peak.candidate_smiles == canonical for peak in plant.peaks):
-            source_plant_id = plant.plant_id
+        for peak in plant.peaks:
+            if peak.candidate_smiles and chemistry.canonical_smiles(
+                peak.candidate_smiles
+            ) == canonical:
+                source_plant_id = plant.plant_id
+                peak_id = peak.peak_id
+                break
+        if source_plant_id:
             break
 
     physchem = chemistry.describe(canonical)
     alerts = chemistry.structural_alerts(canonical)
     interference, mechanism, unclassified = _classify_alerts(alerts)
 
-    precomputed = _load_precomputed(molecule_id, data_dir)
+    precomputed = _load_precomputed(molecule_id or peak_id, data_dir)
     endpoints = _endpoints_from_precompute(precomputed) if precomputed else []
     ood = _assess_ood(canonical, bundle, precomputed)
 
@@ -325,15 +352,10 @@ def evaluate(
             "violations, and inside the reference domain."
         )
 
-    headline = {
-        "herg": None,
-        "dili": None,
-        "ames": None,
-        "solubility_logs": None,
-    }
+    headline: dict[str, float | None] = dict.fromkeys(HEADLINE_ENDPOINTS.values())
     for endpoint in endpoints:
-        key = endpoint.name.lower()
-        if key in headline:
+        key = HEADLINE_ENDPOINTS.get(endpoint.name)
+        if key:
             headline[key] = endpoint.value
 
     runtime_ms = int((time.perf_counter() - started) * 1000)

@@ -41,7 +41,7 @@
       "reference_pdb_ids": ["2O2F"],
       "binding_site_residues": [],
       "binding_site_source": null,
-      "annotation_note": "Protein-protein interaction groove rather than an ATP pocket - deliberately left unannotated until seed_demo.py derives the contacts from the co-crystal. An empty list is the honest state; a guessed one is not."
+      "annotation_note": "Protein-protein interaction groove rather than an ATP pocket - deliberately left unannotated until the contacts are derived from the co-crystal. An empty list is the honest state; a guessed one is not."
     },
     {
       "target_id": "TGT-JAK2",
@@ -55,7 +55,7 @@
       "binding_site_residues": ["K882", "M929", "L932", "D994"],
       "binding_site_source": "literature_annotation_pending_verification",
       "annotation_note": "L932 hinge, M929 gatekeeper, D994 DFG. The JH2 pseudokinase domain is deliberately excluded - including it would blow the 600 aa limit.",
-      "exclusion_note": "V617F sits in JH2, outside this construct. A JAK2 demo on this target cannot speak to the V617F mutation."
+      "exclusion_note": "V617F sits in JH2, outside this construct. A JAK2 result on this target cannot speak to the V617F mutation."
     },
     {
       "target_id": "TGT-STAT3",

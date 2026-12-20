@@ -2,7 +2,7 @@
   "$schema_note": "The four preloaded Kazakh botanical dossiers of ALFA DISCOVERY v1. Peaks store only what cannot be derived: retention time, relative intensity, adduct, and the dereplication call. m/z, molecular formula, exact mass, QED and every descriptor are computed by the loader from the referenced structure - so a peak table can never drift away from its own chemistry.",
   "honesty_note": "Retention times and intensities are a SYNTHETIC chromatogram, not an instrument export. Peaks marked `structure_is_proposed` are structural HYPOTHESES consistent with the stated formula and compound class - they are not literature compounds and must never be presented as identified molecules. `nearest_reference` + `mass_shift_da` is how a real dereplication workflow argues novelty (e.g. +15.995 Da = hydroxylation of a known parent), and it is the only novelty claim this file makes.",
   "version": "demo-plants-v1",
-  "reference_library": "LOTUS curated subset (demo, n=14 reference structures)",
+  "reference_library": "LOTUS curated subset (n=14 reference structures)",
   "mass_tolerance_ppm": 5.0,
   "plants": [
     {
@@ -14,13 +14,13 @@
       "storyline": "golden_hit",
       "storyline_headline_en": "Golden Hit - 6 of 9 peaks are rediscoveries; one novel drug-like sesquiterpene lactone survives every gate",
       "storyline_headline_ru": "Золотая находка - 6 из 9 пиков уже известны; один новый лекарствоподобный сесквитерпеновый лактон проходит все фильтры",
-      "collection_site": "Demo dossier - collection site to be supplied by the biology lead",
+      "collection_site": "Preloaded dossier - collection site to be supplied by the biology lead",
       "plant_part": "aerial parts",
       "extraction_solvent": "70% ethanol, ultrasound-assisted",
       "lcms_method": "C18 reverse phase, 15-min water/acetonitrile gradient with 0.1% formic acid, ESI+, DDA MS/MS",
-      "instrument": "Demo profile - to be replaced with the NTsPP instrument method",
+      "instrument": "Placeholder profile - to be replaced with the NTsPP instrument method",
       "spectra_file": "data/demo/spectra/artemisia_demo.mgf",
-      "curation_note": "SYNTHETIC demo chromatogram. Known peaks reference real, literature-reported Artemisia constituents; the novel peak is a structural hypothesis, not an identified compound.",
+      "curation_note": "SYNTHETIC chromatogram. Known peaks reference real, literature-reported Artemisia constituents; the novel peak is a structural hypothesis, not an identified compound.",
       "peaks": [
         {
           "peak_id": "ART-P01",
@@ -146,13 +146,13 @@
       "storyline": "pains_trap",
       "storyline_headline_en": "PAINS Trap - the dominant peak of an 'active' extract is a sticky polyphenol that kills cells for the wrong reasons",
       "storyline_headline_ru": "Ловушка PAINS - доминирующий пик «активного» экстракта это липкий полифенол, убивающий клетки не по той причине",
-      "collection_site": "Demo dossier - collection site to be supplied by the biology lead",
+      "collection_site": "Preloaded dossier - collection site to be supplied by the biology lead",
       "plant_part": "aerial parts",
       "extraction_solvent": "50% ethanol, maceration",
       "lcms_method": "C18 reverse phase, 15-min water/acetonitrile gradient with 0.1% formic acid, ESI+/-, DDA MS/MS",
-      "instrument": "Demo profile - to be replaced with the NTsPP instrument method",
+      "instrument": "Placeholder profile - to be replaced with the NTsPP instrument method",
       "spectra_file": "data/demo/spectra/thymus_demo.mgf",
-      "curation_note": "SYNTHETIC demo chromatogram over real, literature-reported Thymus constituents. No proposed structures in this dossier - every peak is a known molecule.",
+      "curation_note": "SYNTHETIC chromatogram over real, literature-reported Thymus constituents. No proposed structures in this dossier - every peak is a known molecule.",
       "peaks": [
         {
           "peak_id": "THY-P01",
@@ -258,13 +258,13 @@
       "storyline": "toxicity_guard",
       "storyline_headline_en": "Toxicity & Uncertainty Guard - a promising prenylated coumarin flagged for liver injury, with the model admitting it is out of its depth",
       "storyline_headline_ru": "Контроль токсичности и неопределённости - перспективный пренилированный кумарин с риском гепатотоксичности, и модель честно признаёт выход за область применимости",
-      "collection_site": "Demo dossier - collection site to be supplied by the biology lead",
+      "collection_site": "Preloaded dossier - collection site to be supplied by the biology lead",
       "plant_part": "roots",
       "extraction_solvent": "ethyl acetate, Soxhlet",
       "lcms_method": "C18 reverse phase, 15-min water/acetonitrile gradient with 0.1% formic acid, ESI+, DDA MS/MS",
-      "instrument": "Demo profile - to be replaced with the NTsPP instrument method",
+      "instrument": "Placeholder profile - to be replaced with the NTsPP instrument method",
       "spectra_file": "data/demo/spectra/ferula_demo.mgf",
-      "curation_note": "SYNTHETIC demo chromatogram. FER-P01 is a structural hypothesis (hydroxylated ferulenol analogue), not an identified compound; ferulenol itself (FER-P05) is the real, literature-reported reference.",
+      "curation_note": "SYNTHETIC chromatogram. FER-P01 is a structural hypothesis (hydroxylated ferulenol analogue), not an identified compound; ferulenol itself (FER-P05) is the real, literature-reported reference.",
       "peaks": [
         {
           "peak_id": "FER-P01",
@@ -370,13 +370,13 @@
       "storyline": "qbd_link",
       "storyline_headline_en": "End-to-End QbD Link - a thermolabile diterpene lead drives the 60-run extraction matrix straight into Tab 4",
       "storyline_headline_ru": "Сквозная связь с QbD - термолабильный дитерпеновый лид ведёт 60-экспериментную матрицу экстракции прямо во вкладку 4",
-      "collection_site": "Demo dossier - collection site to be supplied by the biology lead",
+      "collection_site": "Preloaded dossier - collection site to be supplied by the biology lead",
       "plant_part": "latex and aerial parts",
       "extraction_solvent": "supercritical CO2 with 5% ethanol co-solvent",
       "lcms_method": "C18 reverse phase, 15-min water/acetonitrile gradient with 0.1% formic acid, ESI+, DDA MS/MS",
-      "instrument": "Demo profile - to be replaced with the NTsPP instrument method",
+      "instrument": "Placeholder profile - to be replaced with the NTsPP instrument method",
       "spectra_file": "data/demo/spectra/euphorbia_demo.mgf",
-      "curation_note": "SYNTHETIC demo chromatogram. EUP-P01 is reported at CLASS level only (ingenane-type diterpene, formula C20H28O5) with no structure assigned - the honest state for an unelucidated peak, and enough to drive the Tab-4 extraction optimisation.",
+      "curation_note": "SYNTHETIC chromatogram. EUP-P01 is reported at CLASS level only (ingenane-type diterpene, formula C20H28O5) with no structure assigned - the honest state for an unelucidated peak, and enough to drive the Tab-4 extraction optimisation.",
       "peaks": [
         {
           "peak_id": "EUP-P01",

@@ -27,11 +27,20 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from ...schemas.demo import QbDResponse
+from ...schemas.demo import DataSource, QbDResponse
 
 _HEADER_FILL = PatternFill("solid", fgColor="E8EDF3")
 _RISK_FILL = PatternFill("solid", fgColor="FBE4E4")
 _HEADER_FONT = Font(bold=True)
+
+# The enum value is an identifier; this sheet is read by people. Same words as
+# the provenance strip on the page.
+_SOURCE_LABELS: dict[DataSource, str] = {
+    DataSource.CURATED_DEMO: "Curated preloaded data",
+    DataSource.CACHE: "Pre-computed cache",
+    DataSource.LIVE_INFERENCE: "Live inference",
+    DataSource.UNAVAILABLE: "No result available",
+}
 
 # (header, width). The measured columns are deliberately empty: the technician
 # fills them in, and the same file comes back as the next round's data.
@@ -141,7 +150,7 @@ def render_qbd_xlsx(response: QbDResponse, *, plant_family: str) -> bytes:
             f"{design.ethanol_fraction[0]} - {design.ethanol_fraction[1]}",
         ),
         ("Constraint note", design.constraint_note),
-        ("Data source", response.meta.data_source.value),
+        ("Data source", _SOURCE_LABELS[response.meta.data_source]),
         ("Compute backend", response.meta.backend.value),
     ]
     for row_index, (label, value) in enumerate(facts, start=1):

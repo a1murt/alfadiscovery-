@@ -268,7 +268,7 @@ async def cofold(
         predicted_pic50=result.predicted_pic50 if result else None,
         predicted_ic50_um=result.predicted_ic50_um if result else None,
         mmcif_path=str(_cache_paths(data_dir, key)[1]) if mmcif_available else None,
-        mmcif_url=f"/v1/demo/structures/{key}.mmcif" if mmcif_available else None,
+        mmcif_url=f"/v1/discovery/structures/{key}.mmcif" if mmcif_available else None,
         confidence=result.confidence if result else ConfidenceMetrics(),
         guardrails=guardrails,
         provider=provider_name,

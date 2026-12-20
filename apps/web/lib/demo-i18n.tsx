@@ -13,6 +13,10 @@
  * pIC50) are deliberately not translated. Inventing a Russian coinage for a
  * field name would make the demo harder to follow for the chemists in the room,
  * who read these as English terms already.
+ *
+ * Nothing a visitor reads may call this a demo: no such word in either locale,
+ * in the page title, in the address or in the texts the API sends. Say what the
+ * data is instead (preloaded, synthetic, not computed) - those labels stay.
  */
 
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
@@ -23,7 +27,7 @@ const EN = {
   // chrome
   appTitle: "ALFA DISCOVERY",
   appSubtitle: "Zero-Isolation Closed-Loop AI for plant-based drug discovery",
-  demoModeBadge: "Expert demo - read-only, preloaded dossiers",
+  demoModeBadge: "Read-only, preloaded dossiers",
   language: "Language",
 
   // tabs
@@ -37,7 +41,7 @@ const EN = {
   tab4Hint: "How to extract more of it",
 
   // guided stepper
-  guidedDemo: "Guided demo",
+  guidedDemo: "Guided scenarios",
   step: "Step",
   of: "of",
   next: "Next",
@@ -47,7 +51,7 @@ const EN = {
 
   // provenance
   provenance: "Provenance",
-  source_curated_demo: "Curated demo data",
+  source_curated_demo: "Curated preloaded data",
   source_cache: "Pre-computed cache",
   source_live_inference: "Live inference",
   source_unavailable: "No result available",
@@ -109,6 +113,7 @@ const EN = {
 
   // tab 3
   selectTarget: "Select a target",
+  sequenceMissing: "Sequence not loaded",
   runCoFolding: "Show the complex",
   rerunLive: "Re-run live inference",
   rerunLiveHint:
@@ -175,7 +180,7 @@ const RU: Dict = {
   appTitle: "ALFA DISCOVERY",
   appSubtitle:
     "ИИ замкнутого цикла без изоляции веществ для поиска лекарств из растений",
-  demoModeBadge: "Экспертное демо - только чтение, предзагруженные досье",
+  demoModeBadge: "Только чтение, предзагруженные досье",
   language: "Язык",
 
   tab1: "Рентген растения",
@@ -187,7 +192,7 @@ const RU: Dict = {
   tab3Hint: "Связывается ли с мишенью правдоподобно",
   tab4Hint: "Как извлечь больше",
 
-  guidedDemo: "Сценарий демо",
+  guidedDemo: "Готовые сценарии",
   step: "Шаг",
   of: "из",
   next: "Дальше",
@@ -196,7 +201,7 @@ const RU: Dict = {
   runStep: "Выполнить шаг",
 
   provenance: "Происхождение данных",
-  source_curated_demo: "Курируемые демо-данные",
+  source_curated_demo: "Курируемые предзагруженные данные",
   source_cache: "Предрассчитанный кэш",
   source_live_inference: "Живой инференс",
   source_unavailable: "Результата нет",
@@ -255,6 +260,7 @@ const RU: Dict = {
   sendToCoFolding: "Передать в 3D ко-фолдинг",
 
   selectTarget: "Выберите мишень",
+  sequenceMissing: "Последовательность не загружена",
   runCoFolding: "Показать комплекс",
   rerunLive: "Пересчитать вживую",
   rerunLiveHint:

@@ -1,4 +1,5 @@
 # alfadiscovery.kz             → AlfaDiscovery (Next.js web + FastAPI api), public.
+# ai.alfadiscovery.kz          → the expert page: same stack, / shows /discovery.
 # phytopharm.alfadiscovery.kz  → the sibling Phytopharm web stack.
 #
 # Public traffic arrives through the Cloudflare Tunnel as plain HTTP on :80;
@@ -59,6 +60,12 @@
 
 http://phytopharm.alfadiscovery.kz {
 	import phytopharm
+}
+
+# A rewrite, not a redirect: the address bar keeps the bare domain.
+http://ai.alfadiscovery.kz {
+	rewrite / /discovery
+	import alfadiscovery
 }
 
 :80 {

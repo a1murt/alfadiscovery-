@@ -87,13 +87,52 @@ class TestAdmetGate:
         assert result.verdict is AdmetVerdict.CAUTION
         assert any("warfarin" in reason.lower() for reason in result.verdict_reasons)
 
-    def test_missing_predictions_are_declared_not_zeroed(self, bundle) -> None:
-        """An uncomputed endpoint is None and the response says so."""
-        result = self._run(bundle, "MOL-THYMOL")
+    def test_missing_predictions_are_declared_not_zeroed(self, bundle, tmp_path) -> None:
+        """An uncomputed endpoint is None and the response says so.
+
+        Pointed at a data directory the precompute pass has never touched, which
+        is the state a fresh deployment is in.
+        """
+        result = admet.evaluate(
+            request_id="t", bundle=bundle, molecule_id="MOL-THYMOL", data_dir=tmp_path
+        )
         assert result.endpoint_count == 0
         assert all(value is None for value in result.headline_endpoints.values())
         assert result.meta.pending_precompute is True
         assert any("NOT been computed" in reason for reason in result.verdict_reasons)
+
+    def test_precomputed_endpoints_reach_the_client(self, bundle) -> None:
+        """Once the pass has run, the model's endpoints are served and labelled."""
+        result = self._run(bundle, "MOL-THYMOL")
+        assert result.endpoint_count > 0
+        assert result.meta.pending_precompute is False
+        assert all(endpoint.value is not None for endpoint in result.endpoints)
+        assert result.headline_endpoints["herg"] is not None
+        assert not any("NOT been computed" in reason for reason in result.verdict_reasons)
+
+    def test_a_proposed_peak_structure_gets_its_endpoints_too(self, bundle) -> None:
+        """ART-P07 reaches Tab 2 as a SMILES with no curated id - the cache is keyed
+        on its peak_id, and the storyline compound must not come back empty."""
+        result = admet.evaluate(
+            request_id="t",
+            bundle=bundle,
+            smiles=next(
+                peak.candidate_smiles
+                for peak in bundle.plants["PLT-ARTEMISIA"].peaks
+                if peak.peak_id == "ART-P07"
+            ),
+            data_dir=DEFAULT_DATA_DIR,
+        )
+        assert result.endpoint_count > 0
+        assert result.meta.pending_precompute is False
+
+    def test_model_endpoints_do_not_move_the_verdict(self, bundle, tmp_path) -> None:
+        """The gate rests on exact evidence; predictions are shown, not voted with."""
+        for molecule_id in ("MOL-THYMOL", "MOL-ARTEMISININ", "MOL-ROSMARINIC-ACID"):
+            without = admet.evaluate(
+                request_id="t", bundle=bundle, molecule_id=molecule_id, data_dir=tmp_path
+            )
+            assert self._run(bundle, molecule_id).verdict is without.verdict
 
     def test_ood_proxy_is_labelled_as_a_proxy(self, bundle) -> None:
         """'Similar to our 14 demo compounds' is not 'inside the model's domain'."""

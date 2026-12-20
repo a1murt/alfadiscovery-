@@ -1,5 +1,6 @@
 /**
- * Typed client for the eight `/v1/demo/*` endpoints.
+ * Typed client for the eight `/v1/discovery/*` endpoints (`/v1/demo/*` is the
+ * same router under its internal name).
  *
  * The demo is read-only by design: nothing here uploads a file, creates a job or
  * mutates state. The POST bodies carry analysis parameters, not data - which is
@@ -26,36 +27,36 @@ import {
 } from "./demo-schemas";
 
 export const demoApi = {
-  listPlants: () => request("/v1/demo/plants", plantListResponseSchema),
+  listPlants: () => request("/v1/discovery/plants", plantListResponseSchema),
 
   getPlant: (plantId: string) =>
     request(
-      `/v1/demo/plants/${encodeURIComponent(plantId)}`,
+      `/v1/discovery/plants/${encodeURIComponent(plantId)}`,
       plantDossierResponseSchema,
     ),
 
-  listTargets: () => request("/v1/demo/targets", targetListResponseSchema),
+  listTargets: () => request("/v1/discovery/targets", targetListResponseSchema),
 
   analyzePlant: (body: MetabolomicsRequest): Promise<MetabolomicsResponse> =>
-    request("/v1/demo/metabolomics", metabolomicsResponseSchema, {
+    request("/v1/discovery/metabolomics", metabolomicsResponseSchema, {
       method: "POST",
       body: JSON.stringify(body),
     }),
 
   checkAdmet: (body: AdmetRequestBody): Promise<AdmetResponse> =>
-    request("/v1/demo/admet", admetResponseSchema, {
+    request("/v1/discovery/admet", admetResponseSchema, {
       method: "POST",
       body: JSON.stringify(body),
     }),
 
   coFold: (body: CoFoldingRequestBody): Promise<CoFoldingResponse> =>
-    request("/v1/demo/boltz", coFoldingResponseSchema, {
+    request("/v1/discovery/boltz", coFoldingResponseSchema, {
       method: "POST",
       body: JSON.stringify(body),
     }),
 
   optimizeQbD: (body: QbDRequestBody): Promise<QbDResponse> =>
-    request("/v1/demo/qbd", qbdResponseSchema, {
+    request("/v1/discovery/qbd", qbdResponseSchema, {
       method: "POST",
       body: JSON.stringify(body),
     }),

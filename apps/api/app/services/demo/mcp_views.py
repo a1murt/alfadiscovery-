@@ -36,14 +36,18 @@ from ...schemas.demo import (
     QbDResponse,
     SpectralPeak,
 )
+from . import admet
 
-# ADMET endpoint names an agent is most likely to be asked about. These must
-# match the `name` strings in scripts/precompute_demo.py's ADMET_COLUMN_MAP;
-# a rename there without a rename here silently turns a number into a None.
-_HERG = "hERG channel blockade"
-_DILI = "Drug-induced liver injury"
-_AMES = "Ames mutagenicity"
-_SOLUBILITY = "Aqueous solubility"
+# ADMET endpoint names an agent is most likely to be asked about. Taken from the
+# service rather than spelled again here: the same four strings also have to
+# match ADMET_COLUMN_MAP in scripts/precompute_demo.py, and a rename that reached
+# only one of three files would silently turn a computed number into a None.
+# Looked up by short key, so reordering the map cannot swap two endpoints.
+_BY_KEY = {key: name for name, key in admet.HEADLINE_ENDPOINTS.items()}
+_HERG = _BY_KEY["herg"]
+_DILI = _BY_KEY["dili"]
+_AMES = _BY_KEY["ames"]
+_SOLUBILITY = _BY_KEY["solubility_logs"]
 
 _NOVEL_VERDICTS = frozenset(
     {PeakVerdict.NOVEL_DRUGLIKE, PeakVerdict.NOVEL_NON_DRUGLIKE, PeakVerdict.AMBIGUOUS}

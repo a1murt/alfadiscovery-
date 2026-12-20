@@ -183,9 +183,14 @@ export const admetCategorySchema = z.enum([
   "metabolism",
   "excretion",
   "toxicity",
-  "physicochemical",
+  "physchem",
 ]);
-export const interpretationSchema = z.enum(["favourable", "borderline", "unfavourable"]);
+export const interpretationSchema = z.enum([
+  "favorable",
+  "caution",
+  "unfavorable",
+  "unknown",
+]);
 export const oodStatusSchema = z.enum([
   "in_distribution",
   "borderline",

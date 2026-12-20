@@ -401,7 +401,7 @@ function ResultsNotes({
   return (
     <div className="space-y-3">
       {p.docking_backend === "fake" && (
-        <Notice tone="warning" title="Demo scores, not docking results">
+        <Notice tone="warning" title="Placeholder scores, not docking results">
           Docking is not configured on this server, so the scores and poses below
           are synthetic placeholders.
         </Notice>

@@ -24,6 +24,10 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ["lucide-react"],
   },
+  // The page used to live at /demo; keep links that were already shared alive.
+  async redirects() {
+    return [{ source: "/demo", destination: "/discovery", permanent: false }];
+  },
   async rewrites() {
     return [
       {

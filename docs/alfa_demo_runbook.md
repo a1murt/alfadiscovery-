@@ -88,7 +88,7 @@ Locally:
 
 ```bash
 uvicorn app.main:app --app-dir apps/api --port 8000   # API
-pnpm --filter web dev                                  # UI on :3000, /demo
+pnpm --filter web dev                                  # UI on :3000, /discovery
 python -m app.mcp --transport http --port 8765         # agentic surface
 ```
 
@@ -99,8 +99,14 @@ docker compose -f docker-compose.demo.yml up demo-api demo-web demo-mcp
 docker compose -f docker-compose.demo.yml --profile precompute run --rm precompute
 ```
 
-The demo lives at **`/demo`**. It is read-only: there is no upload route in
-`apps/api/app/api/v1/demo.py` and no write path to add one by accident.
+The demo lives at **`/discovery`** (`/demo` redirects there) and calls
+`/v1/discovery/*`, the same router as `/v1/demo/*`. It is read-only: there is no
+upload route in `apps/api/app/api/v1/demo.py` and no write path to add one by
+accident.
+
+The site itself never uses the word "demo" - not in either language, the page
+title, the address or the texts the API sends. It says what the data is instead:
+preloaded, synthetic, not computed. `TestPublicWording` holds the API to that.
 
 ---
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from urllib.parse import urlencode
 
+import structlog
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import PlainTextResponse
 
@@ -50,6 +51,8 @@ from ...services.demo.fixtures import (
 from ...services.demo.providers import GuardrailViolation, ProviderError, get_provider
 from ...services.demo.qbd_export import render_qbd_xlsx
 from .deps import settings_dep
+
+_log = structlog.get_logger(__name__)
 
 router = APIRouter()
 
@@ -199,12 +202,14 @@ async def boltz(
         # directory at will - and that quota is what the demo itself runs on an
         # hour later. The server decides, not the request body.
         if not settings.demo_allow_live_inference:
+            # The name of the setting goes to the operator's log, not to the page:
+            # whoever pressed the button cannot act on it.
+            _log.info("live_inference_refused", enable_with="DEMO_ALLOW_LIVE_INFERENCE=true")
             raise HTTPException(
                 status_code=403,
                 detail=(
-                    "Live inference is disabled on this server. The demo serves "
-                    "pre-computed structures; set DEMO_ALLOW_LIVE_INFERENCE=true "
-                    "to allow re-running Boltz-2 against the NVIDIA endpoint."
+                    "Live inference is disabled on this server. It serves "
+                    "pre-computed structures only."
                 ),
             )
         try:
@@ -321,7 +326,7 @@ def _export_url(body: QbDRequest) -> str:
             ),
         }
     )
-    return f"/v1/demo/qbd/export.xlsx?{query}"
+    return f"/v1/discovery/qbd/export.xlsx?{query}"
 
 
 @router.post("/qbd", response_model=QbDResponse)

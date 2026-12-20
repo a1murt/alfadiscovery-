@@ -1,0 +1,193 @@
+{
+  "molecule_id": "MOL-GALLIC-ACID",
+  "label": "Gallic acid",
+  "canonical_smiles": "O=C(O)c1cc(O)c(O)c(O)c1",
+  "model": "ADMET-AI (Chemprop-RDKit ensemble, TDC ADMET group)",
+  "runtime_ms_for_batch": 2560,
+  "endpoints": [
+    {
+      "name": "Human intestinal absorption",
+      "category": "absorption",
+      "value": 0.7192951440811157,
+      "unit": null,
+      "is_probability": true,
+      "source_column": "HIA_Hou"
+    },
+    {
+      "name": "Oral bioavailability",
+      "category": "absorption",
+      "value": 0.4986094534397125,
+      "unit": null,
+      "is_probability": true,
+      "source_column": "Bioavailability_Ma"
+    },
+    {
+      "name": "Caco-2 permeability",
+      "category": "absorption",
+      "value": -5.842019557952881,
+      "unit": "log cm/s",
+      "is_probability": false,
+      "source_column": "Caco2_Wang"
+    },
+    {
+      "name": "Aqueous solubility",
+      "category": "absorption",
+      "value": -1.210965871810913,
+      "unit": "log mol/L",
+      "is_probability": false,
+      "source_column": "Solubility_AqSolDB"
+    },
+    {
+      "name": "Lipophilicity (logD7.4)",
+      "category": "absorption",
+      "value": -1.5388767719268799,
+      "unit": "logD",
+      "is_probability": false,
+      "source_column": "Lipophilicity_AstraZeneca"
+    },
+    {
+      "name": "Plasma protein binding",
+      "category": "distribution",
+      "value": 58.61146926879883,
+      "unit": "%",
+      "is_probability": false,
+      "source_column": "PPBR_AZ"
+    },
+    {
+      "name": "Volume of distribution",
+      "category": "distribution",
+      "value": 3.32389497756958,
+      "unit": "L/kg",
+      "is_probability": false,
+      "source_column": "VDss_Lombardo"
+    },
+    {
+      "name": "Blood-brain barrier penetration",
+      "category": "distribution",
+      "value": 0.2765573263168335,
+      "unit": null,
+      "is_probability": true,
+      "source_column": "BBB_Martins"
+    },
+    {
+      "name": "CYP1A2 inhibition",
+      "category": "metabolism",
+      "value": 0.06826596707105637,
+      "unit": null,
+      "is_probability": true,
+      "source_column": "CYP1A2_Veith"
+    },
+    {
+      "name": "CYP2C9 inhibition",
+      "category": "metabolism",
+      "value": 0.029972130432724953,
+      "unit": null,
+      "is_probability": true,
+      "source_column": "CYP2C9_Veith"
+    },
+    {
+      "name": "CYP2C19 inhibition",
+      "category": "metabolism",
+      "value": 0.02170337736606598,
+      "unit": null,
+      "is_probability": true,
+      "source_column": "CYP2C19_Veith"
+    },
+    {
+      "name": "CYP2D6 inhibition",
+      "category": "metabolism",
+      "value": 0.024272922426462173,
+      "unit": null,
+      "is_probability": true,
+      "source_column": "CYP2D6_Veith"
+    },
+    {
+      "name": "CYP3A4 inhibition",
+      "category": "metabolism",
+      "value": 0.008759514428675175,
+      "unit": null,
+      "is_probability": true,
+      "source_column": "CYP3A4_Veith"
+    },
+    {
+      "name": "Half-life",
+      "category": "excretion",
+      "value": -17.046966552734375,
+      "unit": "h",
+      "is_probability": false,
+      "source_column": "Half_Life_Obach"
+    },
+    {
+      "name": "Hepatocyte clearance",
+      "category": "excretion",
+      "value": 24.41484260559082,
+      "unit": "uL/min/1e6 cells",
+      "is_probability": false,
+      "source_column": "Clearance_Hepatocyte_AZ"
+    },
+    {
+      "name": "Microsomal clearance",
+      "category": "excretion",
+      "value": 2.691895008087158,
+      "unit": "mL/min/g",
+      "is_probability": false,
+      "source_column": "Clearance_Microsome_AZ"
+    },
+    {
+      "name": "Drug-induced liver injury",
+      "category": "toxicity",
+      "value": 0.4220598638057709,
+      "unit": null,
+      "is_probability": true,
+      "source_column": "DILI"
+    },
+    {
+      "name": "hERG channel blockade",
+      "category": "toxicity",
+      "value": 0.05654559284448624,
+      "unit": null,
+      "is_probability": true,
+      "source_column": "hERG"
+    },
+    {
+      "name": "Ames mutagenicity",
+      "category": "toxicity",
+      "value": 0.2449071854352951,
+      "unit": null,
+      "is_probability": true,
+      "source_column": "AMES"
+    },
+    {
+      "name": "Carcinogenicity",
+      "category": "toxicity",
+      "value": 0.21721045672893524,
+      "unit": null,
+      "is_probability": true,
+      "source_column": "Carcinogens_Lagunin"
+    },
+    {
+      "name": "Clinical trial toxicity",
+      "category": "toxicity",
+      "value": 0.21488413214683533,
+      "unit": null,
+      "is_probability": true,
+      "source_column": "ClinTox"
+    },
+    {
+      "name": "Skin sensitisation",
+      "category": "toxicity",
+      "value": 0.5746853947639465,
+      "unit": null,
+      "is_probability": true,
+      "source_column": "Skin_Reaction"
+    },
+    {
+      "name": "Acute oral toxicity (LD50)",
+      "category": "toxicity",
+      "value": 1.8415189981460571,
+      "unit": "log(1/(mol/kg))",
+      "is_probability": false,
+      "source_column": "LD50_Zhu"
+    }
+  ]
+}

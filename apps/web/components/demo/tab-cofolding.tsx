@@ -164,7 +164,7 @@ function TargetCard({
       </p>
       {!target.sequence_available && (
         <Badge variant="warning" className="mt-1.5 font-normal">
-          seed_demo.py
+          {t("sequenceMissing")}
         </Badge>
       )}
       {target.binding_site_residues.length === 0 && (

@@ -498,6 +498,14 @@ def optimize(
     next_experiments: list[QbDPoint] = []
     design_window: DesignSpaceWindow | None = None
     notes: list[str] = []
+    if rows[0].data_origin.startswith("synthetic"):
+        # This tab talks about "observed" and "measured" runs. Until the wet-lab
+        # matrix replaces the stand-in, the page has to say in words that these
+        # are neither.
+        notes.append(
+            f"SYNTHETIC extraction matrix: these {len(rows)} runs were generated from a "
+            "response-surface model as a stand-in, not measured in a laboratory."
+        )
     feasibility_mode = "no_candidates"
 
     if candidates:

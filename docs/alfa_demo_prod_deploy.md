@@ -5,6 +5,16 @@ This file covers the production host only.
 
 ## What is actually live (verified 2026-12-20)
 
+> **Superseded on 2026-12-20, later the same day.** The apex now serves
+> AlfaDiscovery: `https://alfadiscovery.kz/` is the Next.js app, the expert page
+> is at `/discovery` (`/demo` redirects there), and `https://ai.alfadiscovery.kz`
+> opens that page directly through a second tunnel route. Phytopharm was taken
+> off the apex but not stopped - its containers still run, and the rollback in
+> this document still applies. The survey below records the state before that
+> change; everything in it about Phytopharm on the apex is now history, not a
+> description of the live site.
+
+
 | Fact | How it was checked |
 | --- | --- |
 | `alfadiscovery.kz` resolves to Cloudflare edge IPs, not the origin | `nslookup`, `Server: cloudflare` response header |
@@ -135,7 +145,8 @@ visitor spend the project's NIM quota switched off — and it avoids editing a
 shared production env file.
 
 With no Caddy change at all, the demo then answers at
-`https://alfadiscovery.kz/demo`.
+`https://alfadiscovery.kz/discovery` (`/demo` redirects there). On
+`ai.alfadiscovery.kz` the Caddyfile shows the same page at `/`.
 
 ## Warning: `docker compose up` can revert the live routing
 
@@ -165,17 +176,10 @@ only copy of a config that exists nowhere in git.
    note is gone. The demo is read-only and has no secrets in its payloads, but
    it is also not a public product. Decide whether the gate comes back before
    the apex changes hands.
-3. **Where the demo should live.** `/demo` alongside the existing app needs no
-   Caddy change. Making it the front page needs a redirect; prefer a temporary
-   one, since browsers cache a 301 hard and it is awkward to undo:
-
-   ```
-   handle / {
-   	redir /demo
-   }
-   ```
-
-   placed in the `(alfadiscovery)` snippet above its catch-all `handle`.
+3. **Where the demo should live.** Settled on 2026-12-20: `ai.alfadiscovery.kz`.
+   `deploy/Caddyfile` rewrites `/` to `/discovery` for that host. The hostname
+   also needs its own published application route in the Cloudflare Tunnel
+   (`ai.alfadiscovery.kz` -> `http://caddy:80`); a DNS record alone gives a 404.
 
 ## Still true from the local runbook
 
