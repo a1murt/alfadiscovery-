@@ -52,6 +52,14 @@ COPY packages/clients/pyproject.toml /app/packages/clients/pyproject.toml
 COPY apps/api /app/apps/api
 COPY packages /app/packages
 
+# The demo fixtures (plant dossiers, target sequences, QbD design matrices)
+# are part of the code contract rather than user data: ``load_bundle`` fails
+# fast when a stored molecular formula disagrees with its SMILES, so the
+# files have to travel with the image that validates them. Both config.py
+# and services/demo/fixtures.py resolve REPO_ROOT to /app, so the demo
+# looks for them at /app/data/demo.
+COPY data /app/data
+
 # Sync the api project; we only ship its deps, not web/dock_worker.
 RUN uv sync --package api --frozen --no-dev
 
